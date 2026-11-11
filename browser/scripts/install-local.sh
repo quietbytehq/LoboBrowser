@@ -11,7 +11,9 @@ if [ "${1:-}" = "--uninstall" ]; then
 fi
 APP=$(ls -t release/Lobster_Browser-*-x86_64.AppImage | head -1)
 mkdir -p "$APPS" "$(dirname "$DESK")" "$(dirname "$ICON")"
-cp "$APP" "$APPS/Lobster_Browser.AppImage"; chmod +x "$APPS/Lobster_Browser.AppImage"
+# Copy then rename, so a Lobster that is running keeps working until it is restarted.
+cp "$APP" "$APPS/.Lobster_Browser.AppImage.new" && chmod +x "$APPS/.Lobster_Browser.AppImage.new"
+mv -f "$APPS/.Lobster_Browser.AppImage.new" "$APPS/Lobster_Browser.AppImage"
 cp ../assets/logo/icons/lobster-256.png "$ICON"
 cat > "$DESK" <<DESKTOP
 [Desktop Entry]

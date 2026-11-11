@@ -1,0 +1,60 @@
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this file,
+   - You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src chrome:; img-src chrome: data:; object-src 'none'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Welcome to Lobster</title>
+    <link rel="icon" href="chrome://branding/content/icon32.png" />
+    <link rel="stylesheet" href="chrome://browser/content/lobster/welcome.css" />
+    <script src="chrome://browser/content/lobster/welcome.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img class="logo" src="chrome://branding/content/about-logo.png" alt="" />
+        <h1>Welcome to Lobster</h1>
+        <p class="lead">A fast, ad-free browser. Three quick choices and you're ready.</p>
+      </header>
+
+      <section>
+        <h2>Search</h2>
+        <div class="row">
+          <label for="engine">Normal windows</label>
+          <select id="engine"></select>
+        </div>
+        <div class="row">
+          <label for="engine-private">Private windows</label>
+          <select id="engine-private"></select>
+        </div>
+      </section>
+
+      <section>
+        <h2>Look</h2>
+        <div class="choices" role="radiogroup" aria-label="Theme">
+          <button type="button" data-theme="system" role="radio">System</button>
+          <button type="button" data-theme="0" role="radio">Light</button>
+          <button type="button" data-theme="1" role="radio">Dark</button>
+        </div>
+        <p id="theme-note" class="theme-note" hidden>
+          Applies after a restart. <button id="restart" type="button">Restart now</button>
+        </p>
+      </section>
+
+      <section>
+        <h2>Ad blocking</h2>
+        <p>uBlock Origin is installed and on. To allow ads on a site you trust, click its
+          red shield in the toolbar and press the big power button.</p>
+      </section>
+
+      <footer>
+        <button id="start" type="button" class="primary">Start browsing</button>
+        <a href="https://github.com/quietbytehq/LoboBrowser" target="_blank">Lobster on GitHub</a>
+      </footer>
+      <p class="note">You can change all of this later in Settings.</p>
+    </main>
+  </body>
+</html>

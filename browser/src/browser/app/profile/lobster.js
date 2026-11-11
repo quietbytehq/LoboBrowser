@@ -32,8 +32,20 @@ pref("browser.search.separatePrivateDefault.ui.enabled", true);
 
 // --- Speed and memory ---
 pref("browser.tabs.unloadOnLowMemory", true);
-// TODO (Phase 1): add tuned network and cache settings after measuring
-// startup time and RAM against stock Firefox. Change one thing at a time.
+// Network: more parallel connections, longer DNS/TLS caches, no request pacing.
+pref("network.http.max-connections", 1800);
+pref("network.http.max-persistent-connections-per-server", 10);
+pref("network.http.max-urgent-start-excessive-connections-per-host", 5);
+pref("network.http.pacing.requests.enabled", false);
+pref("network.dnsCacheExpiration", 3600);
+pref("network.ssl_tokens_cache_capacity", 10240);
+// Rendering: paint pages less often while they are still loading (fewer reflows).
+pref("content.notify.interval", 100000);
+// Cache: lighter compression of cached scripts, bigger media memory cache.
+pref("browser.cache.jsbc_compression_level", 3);
+pref("media.memory_cache_max_size", 65536);
+// Session: save open tabs every 60 s instead of 15 s (less disk work).
+pref("browser.sessionstore.interval", 60000);
 
 // --- New tab and home: Lobster's own page (see browser/extensions/newtab/prerendered/lobster-newtab.html) ---
 pref("browser.startup.homepage.abouthome_cache.enabled", false);
@@ -49,3 +61,7 @@ pref("app.update.badgeWaitTime", 0);
 
 // --- First run: no Mozilla onboarding (the Lobster GitHub page opens instead; set in the branding prefs by scripts/fix-branding-urls.sh) ---
 pref("browser.aboutwelcome.enabled", false);
+
+// --- Lobster update check (AppImage / tarball only; the snap updates itself) ---
+// Once a day, asks GitHub for the newest release and shows a bar if it is newer.
+pref("lobster.update.check", true);

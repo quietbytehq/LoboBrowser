@@ -8,7 +8,7 @@ B=engine/browser/branding/lobster
 PREFS=$B/pref/firefox-branding.js
 sed -i \
   -e "s#pref(\"startup.homepage_override_url\", \"[^\"]*\")#pref(\"startup.homepage_override_url\", \"\")#" \
-  -e "s#pref(\"startup.homepage_welcome_url\", \"[^\"]*\")#pref(\"startup.homepage_welcome_url\", \"$REPO\")#" \
+  -e "s#pref(\"startup.homepage_welcome_url\", \"[^\"]*\")#pref(\"startup.homepage_welcome_url\", \"chrome://browser/content/lobster/welcome.html\")#" \
   -e "s#pref(\"startup.homepage_welcome_url.additional\", \"[^\"]*\")#pref(\"startup.homepage_welcome_url.additional\", \"\")#" \
   -e "s#pref(\"app.update.url.manual\", \"[^\"]*\")#pref(\"app.update.url.manual\", \"$REPO/releases\")#" \
   -e "s#pref(\"app.update.url.details\", \"[^\"]*\")#pref(\"app.update.url.details\", \"$REPO/releases/latest\")#" \
@@ -26,4 +26,4 @@ fi
 if grep -rq "zen-browser" "$B"; then
   echo "fix-branding-urls.sh: Zen URLs still present:"; grep -rn "zen-browser" "$B"; exit 1
 fi
-echo "fix-branding-urls.sh: branding URLs point to $REPO"
+echo "fix-branding-urls.sh: branding URLs point to $REPO (first run opens the Lobster welcome page)"

@@ -12,8 +12,7 @@ rm -rf "$WORK"; mkdir -p "$WORK" "$OUT" "$TOOLS"
 
 echo "== Unpacking $SRC"
 tar -xJf "$SRC" -C "$WORK"
-mkdir -p "$WORK/lobster/distribution"
-cp distribution/policies.json "$WORK/lobster/distribution/policies.json"
+./scripts/assemble-distribution.sh "$WORK/lobster"
 
 echo "== Tarball"
 TAR="$OUT/lobster-$VER-linux-x86_64.tar.xz"
@@ -55,7 +54,11 @@ if [ ! -x "$TOOL" ]; then
   chmod +x "$TOOL"
 fi
 APP="$OUT/Lobster_Browser-$VER-x86_64.AppImage"
-ARCH=x86_64 "$TOOL" --appimage-extract-and-run "$APPDIR" "$APP"
+# Update information lets AppImageUpdate fetch only the changed parts of new releases.
+ARCH=x86_64 "$TOOL" --appimage-extract-and-run \
+  -u "gh-releases-zsync|quietbytehq|LoboBrowser|latest|Lobster_Browser-*-x86_64.AppImage.zsync" \
+  "$APPDIR" "$APP"
+[ -f "$(basename "$APP").zsync" ] && mv "$(basename "$APP").zsync" "$OUT/"
 
 echo "== Done"
 ls -la "$OUT"

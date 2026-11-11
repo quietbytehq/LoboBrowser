@@ -30,3 +30,35 @@
 
 /* The address bar lives in the top layer, above the splash; hide it while the splash shows */
 :root[lobster-splash] #urlbar { visibility: hidden !important; }
+
+/* ---------------------------------------------------------------------------
+ * Lobster look for the default theme: navy in dark mode, soft blue-grey in light
+ * mode, orange focus accents. Follows the system or the choice made on the
+ * welcome page (browser.theme.toolbar-theme). Add-on themes are left untouched.
+ * ------------------------------------------------------------------------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([lwtheme]) {
+    --toolbox-background-color: #0a1428;
+    --toolbox-background-color-inactive: #0d1830;
+    --toolbar-background-color: #13223f;
+    --tab-background-color-selected: #1c2f55;
+    --tab-background-color-hover: #16284a;
+    --toolbar-field-background-color: #0a1428;
+    --toolbar-field-background-color-focus: #0d1a33;
+    --toolbar-field-border-color-focus: #ff6a2b;
+    --panel-background-color: #13223f;
+    --focus-outline-color: #ff6a2b;
+  }
+}
+@media (prefers-color-scheme: light) {
+  :root:not([lwtheme]) {
+    --toolbox-background-color: #e3e9f4;
+    --toolbox-background-color-inactive: #eaeef6;
+    --toolbar-background-color: #f5f7fc;
+    --tab-background-color-selected: #ffffff;
+    --tab-background-color-hover: #eef2f9;
+    --toolbar-field-background-color: #ffffff;
+    --toolbar-field-border-color-focus: #e2531f;
+    --focus-outline-color: #e2531f;
+  }
+}

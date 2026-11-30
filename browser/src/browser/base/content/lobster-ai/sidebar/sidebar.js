@@ -345,7 +345,7 @@ async function readPage(tabId) {
   const [tab] = tabId
     ? [await browser.tabs.get(tabId)]
     : await browser.tabs.query({ active: true, currentWindow: true });
-  if (!tab || !/^https?:|^file:/.test(tab.url || "")) {
+  if (!tab || !/^https?:/.test(tab.url || "")) {
     return { page: null, title: tab ? tab.title : "" };
   }
   const code = `(() => {

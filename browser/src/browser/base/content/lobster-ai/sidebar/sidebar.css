@@ -34,6 +34,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
 body {
   display: flex; flex-direction: column;
@@ -47,10 +48,9 @@ header {
   display: flex; align-items: center; gap: 8px;
   padding: 8px 10px; border-bottom: 1px solid var(--line);
 }
-header .logo { width: 18px; height: 18px; -moz-context-properties: fill; fill: var(--accent); }
-header h1 { font-size: 14px; margin: 0; flex: 1; }
+header .spacer { flex: 1; }
 .chip {
-  max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  max-width: 85%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   border: 1px solid var(--line); background: var(--panel); border-radius: 999px;
   padding: 2px 9px; font-size: 11.5px; color: var(--muted); cursor: pointer;
 }
@@ -122,3 +122,4 @@ form { border-top: 1px solid var(--line); padding: 8px 10px 10px; }
 .ask-row { display: flex; gap: 6px; align-items: flex-end; }
 .ask-row textarea { flex: 1; resize: none; max-height: 140px; }
 .ask-row button { padding: 6px 10px; }
+.check > input { display: inline-block; width: auto; margin: 0; }

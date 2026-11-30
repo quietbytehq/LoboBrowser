@@ -2,7 +2,8 @@
 
 | File | Use |
 | --- | --- |
-| `lobster-logo.png` | Master glossy artwork |
+| `lobster-icon-master.png` | Master app icon artwork, 2048 px (lobster with the AI globe) |
+| `lobster-logo.png` | App icon at 1024 px, used in the README |
 | `icons/lobster-{16..512}.png` | App icon sizes (Linux desktop, Snap) |
 | `icons/lobster.ico` | Windows app icon (16–256 px) |
 | `lobster-mark.svg` | Flat one-colour mark for the toolbar, throbber and small sizes; uses `currentColor` |

@@ -2,7 +2,13 @@
 ac_add_options --enable-application=browser
 ac_add_options --enable-hardening
 ac_add_options --enable-rust-simd
-ac_add_options --enable-release
+# --enable-release turns on Rust LTO and one codegen unit per crate, which needs
+# 10-12 GB for the final link. Only the release build machine (LOBSTER_RELEASE=1) uses it.
+if [ -n "$LOBSTER_RELEASE" ]; then
+  ac_add_options --enable-release
+fi
+ac_add_options --disable-debug-symbols
+ac_add_options --enable-linker=lld
 ac_add_options --enable-optimize
 # sccache disabled for the first build; re-enable once it is installed
 # ac_add_options --with-ccache=sccache

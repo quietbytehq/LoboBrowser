@@ -12,28 +12,57 @@
 #lobster-splash.lobster-fade { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { #lobster-splash { transition: none; } }
 
-/* Classic throbber at the end of the toolbar */
+/* Netscape-style throbber: the Lobster logo at the top right of the toolbar */
 #lobster-throbber {
-  display: flex; align-items: center; justify-content: center;
-  padding-inline: 6px 8px;
-  -moz-context-properties: fill;
-  fill: currentColor;
+  position: relative;
+  width: 34px; height: 34px;
+  margin-inline: 6px 8px;
+  align-self: center;
+  cursor: pointer;
 }
-#lobster-throbber > img { width: 20px; height: 20px; }
-#lobster-throbber > .lobster-busy { display: none; }
-#lobster-throbber[busy] > .lobster-idle { display: none; }
-#lobster-throbber[busy] > .lobster-busy { display: block; }
-/* Lobster AI states override page loading */
-#lobster-throbber > :is(.lobster-think, .lobster-done, .lobster-error) { display: none; }
-#lobster-throbber[ai] > img { display: none !important; }
-#lobster-throbber[ai="thinking"] > .lobster-think,
-#lobster-throbber[ai="done"] > .lobster-done,
-#lobster-throbber[ai="error"] > .lobster-error { display: block !important; }
+#lobster-throbber > .lt-logo {
+  position: absolute; inset: 2px;
+  width: 30px; height: 30px;
+  border-radius: 8px;
+  transition: transform 200ms ease;
+}
+#lobster-throbber:hover > .lt-logo { transform: scale(1.06); }
+#lobster-throbber > .lt-glow {
+  position: absolute; inset: -4px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--lt-glow, rgba(79, 216, 255, 0.6)) 0%, transparent 68%);
+  opacity: 0;
+  pointer-events: none;
+}
+#lobster-throbber > .lt-orbit {
+  position: absolute; inset: -3px;
+  width: 40px; height: 40px;
+  pointer-events: none;
+  display: none;
+}
+#lobster-throbber:is([busy], [ai="thinking"]) > .lt-orbit { display: block; }
+#lobster-throbber:is([busy], [ai="thinking"]) > .lt-glow { animation: lt-pulse 1.4s ease-in-out infinite; }
+#lobster-throbber:is([busy], [ai="thinking"]) > .lt-logo { animation: lt-bob 1.4s ease-in-out infinite; }
+#lobster-throbber[ai="thinking"] { --lt-glow: rgba(155, 140, 255, 0.75); }
+#lobster-throbber[ai="thinking"] > .lt-orbit { filter: hue-rotate(205deg) saturate(1.4); }
+#lobster-throbber[ai="done"] { --lt-glow: rgba(47, 191, 113, 0.8); }
+#lobster-throbber[ai="error"] { --lt-glow: rgba(229, 72, 77, 0.85); }
+#lobster-throbber:is([ai="done"], [ai="error"]) > .lt-glow { animation: lt-flash 1.2s ease-out 2; }
+@keyframes lt-pulse {
+  0%, 100% { opacity: 0.25; transform: scale(0.9); }
+  50% { opacity: 0.95; transform: scale(1.12); }
+}
+@keyframes lt-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.5px); }
+}
+@keyframes lt-flash {
+  0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
-  #lobster-throbber[busy] > .lobster-busy { display: none; }
-  #lobster-throbber[busy] > .lobster-idle { display: block; opacity: 0.6; }
-  #lobster-throbber[ai="thinking"] > .lobster-think { display: none !important; }
-  #lobster-throbber[ai="thinking"] > .lobster-idle { display: block !important; opacity: 0.6; }
+  #lobster-throbber .lt-orbit { display: none !important; }
+  #lobster-throbber > :is(.lt-glow, .lt-logo) { animation: none !important; }
+  #lobster-throbber:is([busy], [ai]) > .lt-glow { opacity: 0.7; }
 }
 
 /* The address bar lives in the top layer, above the splash; hide it while the splash shows */

@@ -13,3 +13,4 @@ dsh-router = { path = "../router" }
 dsh-gateway = { path = "../gateway" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+zeroize = "1"

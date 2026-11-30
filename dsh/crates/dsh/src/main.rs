@@ -13,7 +13,8 @@
 
 use dsh_protocol::{read_message, write_message, ProviderStatus, Request, Response, Settings};
 use dsh_router as router;
-use dsh_vault::Vault;
+use dsh_vault::{Vault, Zeroizing};
+use zeroize::Zeroize;
 use std::collections::HashMap;
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -26,6 +27,8 @@ const HOST_NAME: &str = "io.github.quietbytehq.dsh";
 /// The built-in Lobster AI extension, the only one allowed to talk to DSH.
 const EXTENSION_ID: &str = "lobster-ai@quietbyte";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Answers that may stream at the same time; more are refused, not queued.
+const MAX_RUNNING_ASKS: usize = 3;
 
 type Out = Arc<Mutex<io::Stdout>>;
 
@@ -75,6 +78,13 @@ fn save_settings(s: &Settings) -> io::Result<()> {
     std::fs::create_dir_all(&dir)?;
     let tmp = dir.join("settings.json.tmp");
     std::fs::write(&tmp, serde_json::to_vec_pretty(s)?)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // Only this user may read DSH's folder and settings.
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    }
     std::fs::rename(tmp, dir.join("settings.json"))
 }
 
@@ -85,7 +95,7 @@ struct State {
     running: Mutex<HashMap<String, Arc<AtomicBool>>>,
 }
 
-fn key_for(state: &State, p: &router::Provider) -> Result<Option<String>, String> {
+fn key_for(state: &State, p: &router::Provider) -> Result<Option<Zeroizing<String>>, String> {
     if !p.needs_key {
         return Ok(None);
     }
@@ -120,7 +130,7 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
     match request {
         Request::Ping => send(out, &Response::Pong { version: VERSION.to_string() }),
         Request::Status => send(out, &status(state)),
-        Request::SetKey { provider, key } => {
+        Request::SetKey { provider, mut key } => {
             let reply = match router::find(&provider) {
                 None => error(None, format!("unknown provider {provider}")),
                 Some(p) if !p.needs_key => error(None, format!("{} does not need a key", p.name)),
@@ -132,7 +142,7 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
                     Err(e) => error(None, e.to_string()),
                 },
             };
-            drop(key);
+            key.zeroize();
             send(out, &reply);
         }
         Request::RemoveKey { provider } => {
@@ -148,7 +158,7 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
                 let reply = match router::find(&provider) {
                     None => error(None, format!("unknown provider {provider}")),
                     Some(p) => {
-                        let result = key_for(&state, p).and_then(|k| router::test(p, k.as_deref()));
+                        let result = key_for(&state, p).and_then(|k| router::test(p, k.as_ref().map(|k| k.as_str())));
                         let (ok, message) = match result {
                             Ok(m) => (true, m),
                             Err(m) => (false, m),
@@ -164,7 +174,7 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
             thread::spawn(move || {
                 let reply = match router::find(&provider) {
                     None => error(None, format!("unknown provider {provider}")),
-                    Some(p) => match key_for(&state, p).and_then(|k| router::list_models(p, k.as_deref())) {
+                    Some(p) => match key_for(&state, p).and_then(|k| router::list_models(p, k.as_ref().map(|k| k.as_str()))) {
                         Ok(models) => Response::Models { provider: p.id.to_string(), models },
                         Err(m) => error(None, m),
                     },
@@ -184,16 +194,29 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
             send(out, &reply);
         }
         Request::Ask { id, provider, model, task, prompt, page, history } => {
+            if id.is_empty() || id.len() > 64 {
+                send(out, &error(None, "invalid request id"));
+                return;
+            }
             let cancel = Arc::new(AtomicBool::new(false));
-            state.running.lock().unwrap().insert(id.clone(), cancel.clone());
+            {
+                let mut running = state.running.lock().unwrap();
+                if running.len() >= MAX_RUNNING_ASKS {
+                    drop(running);
+                    send(out, &error(Some(id), "Lobster AI is already answering. Wait for it to finish, or stop it."));
+                    return;
+                }
+                running.insert(id.clone(), cancel.clone());
+            }
             let (state, out) = (state.clone(), out.clone());
             thread::spawn(move || {
                 let result = (|| {
                     let p = router::find(&provider).ok_or_else(|| format!("unknown provider {provider}"))?;
                     let key = key_for(&state, p)?;
-                    let model = router::pick_model(p, &model, key.as_deref())?;
+                    let key = key.as_ref().map(|k| k.as_str());
+                    let model = router::pick_model(p, &model, key)?;
                     let messages = router::build_messages(task, &prompt, page.as_ref(), &history);
-                    router::stream_chat(p, key.as_deref(), &model, messages, &cancel, |text| {
+                    router::stream_chat(p, key, &model, messages, &cancel, |text| {
                         send(&out, &Response::Delta { id: id.clone(), text: text.to_string() });
                     })
                 })();
@@ -212,7 +235,44 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
     }
 }
 
+/// DSH only serves the browser it ships with. The native-messaging registration
+/// in ~/.mozilla is shared by every Firefox-based browser, so a look-alike
+/// add-on in another browser could otherwise reach DSH and spend the user's
+/// keys. DSH checks that the process that started it lives in DSH's own
+/// folder (the Lobster install). `DSH_ALLOW_ANY_PARENT=1` turns this off for
+/// tests and for running DSH by hand.
+fn started_by_lobster() -> bool {
+    if std::env::var("DSH_ALLOW_ANY_PARENT").as_deref() == Ok("1") {
+        return true;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let ppid = std::os::unix::process::parent_id();
+        let parent = match std::fs::read_link(format!("/proc/{ppid}/exe")) {
+            Ok(p) => p,
+            Err(_) => return false,
+        };
+        let me = match std::env::current_exe().and_then(|p| p.canonicalize()) {
+            Ok(p) => p,
+            Err(_) => return false,
+        };
+        let parent = parent.canonicalize().unwrap_or(parent);
+        parent.parent().is_some() && parent.parent() == me.parent()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        // Windows and macOS register hosts per browser; checked by the installer (Phase 5).
+        true
+    }
+}
+
 fn serve() -> io::Result<()> {
+    if !started_by_lobster() {
+        let _ = writeln!(io::stderr(), "dsh: refusing to serve: not started by the Lobster Browser it ships with");
+        let out: Out = Arc::new(Mutex::new(io::stdout()));
+        send(&out, &error(None, "DSH only works with the Lobster Browser it was installed with."));
+        return Ok(());
+    }
     let vault = if std::env::var("DSH_VAULT").as_deref() == Ok("memory") {
         Vault::memory()
     } else {

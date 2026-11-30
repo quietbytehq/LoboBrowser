@@ -69,46 +69,70 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Throbber: the Lobster mark at the end of the toolbar; the dot orbits the
-  // ring while the current tab is loading.
+  // Throbber: the Lobster logo at the top right of the toolbar, as browsers
+  // had in the Netscape days. While a page loads (or Lobster AI works) a gold
+  // comet circles it and the logo glows. Clicking it opens Lobster AI.
+  // AI states come from the sidebar: thinking (violet), done (green), error (red).
   // ---------------------------------------------------------------------------
+  const AI_SIDEBAR = "lobster-ai_quietbyte-sidebar-action";
   function addThrobber() {
     const target = document.getElementById("nav-bar-customization-target");
     if (!target || document.getElementById("lobster-throbber")) return;
     const item = document.createXULElement("toolbaritem");
     item.id = "lobster-throbber";
     item.setAttribute("removable", "false");
-    item.setAttribute("tooltiptext", "Lobster");
-    for (const [cls, file] of [["lobster-idle", "throbber-idle.svg"], ["lobster-busy", "throbber-busy.svg"],
-                             ["lobster-think", "throbber-think.svg"], ["lobster-done", "throbber-done.svg"],
-                             ["lobster-error", "throbber-error.svg"]]) {
-      const img = document.createElementNS("http://www.w3.org/1999/xhtml", "img");
-      img.className = cls;
-      img.setAttribute("src", BASE + file);
-      img.setAttribute("alt", "");
-      item.appendChild(img);
-    }
+    item.setAttribute("tooltiptext", "Lobster AI (Alt+Shift+A)");
+    const html = tag => document.createElementNS("http://www.w3.org/1999/xhtml", tag);
+    const glow = html("div");
+    glow.className = "lt-glow";
+    const logo = html("img");
+    logo.className = "lt-logo";
+    logo.setAttribute("src", BASE + "throbber-logo.png");
+    logo.setAttribute("alt", "");
+    const orbit = html("img");
+    orbit.className = "lt-orbit";
+    orbit.setAttribute("alt", "");
+    item.append(glow, logo, orbit);
     target.appendChild(item);
 
-    const update = () => item.toggleAttribute("busy", !!gBrowser.selectedTab?.hasAttribute("busy"));
-    gBrowser.tabContainer.addEventListener("TabAttrModified", update);
-    gBrowser.tabContainer.addEventListener("TabSelect", update);
-    update();
+    // The orbit image is only loaded while busy, so an idle window runs no animation at all.
+    let orbitOn = false;
+    const setOrbit = on => {
+      if (on === orbitOn) return;
+      orbitOn = on;
+      if (on) orbit.setAttribute("src", BASE + "throbber-orbit.svg");
+      else orbit.removeAttribute("src");
+    };
+    const refresh = () => {
+      const busy = !!gBrowser.selectedTab?.hasAttribute("busy");
+      item.toggleAttribute("busy", busy);
+      setOrbit(busy || item.getAttribute("ai") === "thinking");
+    };
+    gBrowser.tabContainer.addEventListener("TabAttrModified", e => {
+      if (e.target === gBrowser.selectedTab && e.detail?.changed?.includes("busy")) refresh();
+    });
+    gBrowser.tabContainer.addEventListener("TabSelect", refresh);
+    refresh();
 
-    // Lobster AI states from the AI sidebar: thinking, done, error, idle.
-    // Done and error show for a few seconds, then the throbber goes back to normal.
+    item.addEventListener("click", e => {
+      if (e.button !== 0) return;
+      try { SidebarController.toggle(AI_SIDEBAR); } catch (err) { console.error("Lobster AI:", err); }
+    });
+
     let aiTimer = null;
     const onAiState = (subject, topic, state) => {
       clearTimeout(aiTimer);
       if (state === "idle") item.removeAttribute("ai");
       else item.setAttribute("ai", state);
-      item.setAttribute("tooltiptext", { thinking: "Lobster AI is thinking…", error: "Lobster AI ran into a problem" }[state] || "Lobster");
+      item.setAttribute("tooltiptext", { thinking: "Lobster AI is thinking…", error: "Lobster AI ran into a problem" }[state] || "Lobster AI (Alt+Shift+A)");
       if (state === "done" || state === "error") {
         aiTimer = setTimeout(() => {
           item.removeAttribute("ai");
-          item.setAttribute("tooltiptext", "Lobster");
+          item.setAttribute("tooltiptext", "Lobster AI (Alt+Shift+A)");
+          refresh();
         }, state === "done" ? 2500 : 5000);
       }
+      refresh();
     };
     Services.obs.addObserver(onAiState, "lobster-ai-state");
     window.addEventListener("unload", () => Services.obs.removeObserver(onAiState, "lobster-ai-state"), { once: true });
@@ -141,6 +165,7 @@
     const latest = (await res.json()).find(r => !r.draft);
     if (!latest) return;
     const version = String(latest.tag_name || "").replace(/^v/, "");
+    if (!/^\d+\.\d+\.\d+$/.test(version)) return;
     if (!newer(version, Services.appinfo.version)) return;
     await gNotificationBox.appendNotification("lobster-update", {
       label: `Lobster ${version} is available.`,
@@ -148,7 +173,10 @@
     }, [{
       label: "Download",
       accessKey: "D",
-      callback: () => { openTrustedLinkIn(latest.html_url || RELEASES, "tab"); },
+      callback: () => {
+        const url = String(latest.html_url || "");
+        openTrustedLinkIn(url.startsWith(RELEASES + "/") ? url : RELEASES, "tab");
+      },
     }]);
   }
 

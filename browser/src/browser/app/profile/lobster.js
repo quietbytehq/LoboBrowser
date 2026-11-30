@@ -46,6 +46,18 @@ pref("browser.cache.jsbc_compression_level", 3);
 pref("media.memory_cache_max_size", 65536);
 // Session: save open tabs every 60 s instead of 15 s (less disk work).
 pref("browser.sessionstore.interval", 60000);
+// Memory: fewer content processes for ordinary web pages (Firefox default 8;
+// site isolation still gives each site its own process), fewer pages kept
+// alive for instant Back/Forward, and fewer closed tabs/windows remembered.
+pref("dom.ipc.processCount", 4);
+pref("browser.sessionhistory.max_total_viewers", 2);
+pref("browser.sessionstore.max_tabs_undo", 10);
+pref("browser.sessionstore.max_windows_undo", 1);
+// Background work: no crash-report prompts, no ping sending.
+pref("browser.tabs.crashReporting.sendReport", false);
+pref("browser.newtabpage.activity-stream.feeds.telemetry", false);
+pref("browser.newtabpage.activity-stream.telemetry", false);
+pref("browser.ping-centre.telemetry", false);
 
 // --- New tab and home: Lobster's own page (see browser/extensions/newtab/prerendered/lobster-newtab.html) ---
 pref("browser.startup.homepage.abouthome_cache.enabled", false);

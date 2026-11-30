@@ -1,8 +1,8 @@
 diff --git a/browser/base/jar.mn b/browser/base/jar.mn
-index 416391b3ec..3d3ea8bebd 100644
+index 416391b3ec..07c12501f8 100644
 --- a/browser/base/jar.mn
 +++ b/browser/base/jar.mn
-@@ -47,6 +47,28 @@ browser.jar:
+@@ -47,6 +47,25 @@ browser.jar:
          content/browser/browser-gestureSupport.js           (content/browser-gestureSupport.js)
          content/browser/browser-init.js                     (content/browser-init.js)
          content/browser/browser-main.js                     (content/browser-main.js)
@@ -11,14 +11,11 @@ index 416391b3ec..3d3ea8bebd 100644
 +        content/browser/lobster/splash.html (content/lobster/splash.html)
 +        content/browser/lobster/splash.css (content/lobster/splash.css)
 +        content/browser/lobster/splash.js (content/lobster/splash.js)
-+        content/browser/lobster/throbber-idle.svg (content/lobster/throbber-idle.svg)
-+        content/browser/lobster/throbber-busy.svg (content/lobster/throbber-busy.svg)
++        content/browser/lobster/throbber-logo.png (content/lobster/throbber-logo.png)
++        content/browser/lobster/throbber-orbit.svg (content/lobster/throbber-orbit.svg)
 +        content/browser/lobster/welcome.html (content/lobster/welcome.html)
 +        content/browser/lobster/welcome.css (content/lobster/welcome.css)
 +        content/browser/lobster/welcome.js (content/lobster/welcome.js)
-+        content/browser/lobster/throbber-think.svg (content/lobster/throbber-think.svg)
-+        content/browser/lobster/throbber-done.svg (content/lobster/throbber-done.svg)
-+        content/browser/lobster/throbber-error.svg (content/lobster/throbber-error.svg)
 +        builtin-addons/lobster-ai/manifest.json (content/lobster-ai/manifest.json)
 +        builtin-addons/lobster-ai/background.js (content/lobster-ai/background.js)
 +        builtin-addons/lobster-ai/icons/ai.svg (content/lobster-ai/icons/ai.svg)

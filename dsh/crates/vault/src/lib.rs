@@ -8,6 +8,8 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Mutex;
+pub use zeroize::Zeroizing;
+use zeroize::Zeroize;
 
 /// Keychain "service" name every DSH key is stored under.
 pub const SERVICE: &str = "io.github.quietbytehq.dsh";
@@ -34,7 +36,7 @@ impl std::error::Error for VaultError {}
 
 enum Backend {
     System,
-    Memory(Mutex<HashMap<String, String>>),
+    Memory(Mutex<HashMap<String, Zeroizing<String>>>),
 }
 
 /// The key store.
@@ -63,18 +65,19 @@ impl Vault {
         let key = validate_key(key)?;
         match &self.backend {
             Backend::Memory(m) => {
-                m.lock().unwrap().insert(provider.to_string(), key.to_string());
+                m.lock().unwrap().insert(provider.to_string(), Zeroizing::new(key.to_string()));
                 Ok(())
             }
             Backend::System => system::set(provider, key),
         }
     }
 
-    /// The key for `provider`, if there is one.
-    pub fn get(&self, provider: &str) -> Result<Option<String>, VaultError> {
+    /// The key for `provider`, if there is one. The returned string is wiped
+    /// from memory when it is dropped.
+    pub fn get(&self, provider: &str) -> Result<Option<Zeroizing<String>>, VaultError> {
         match &self.backend {
             Backend::Memory(m) => Ok(m.lock().unwrap().get(provider).cloned()),
-            Backend::System => system::get(provider),
+            Backend::System => system::get(provider).map(|k| k.map(Zeroizing::new)),
         }
     }
 
@@ -92,7 +95,7 @@ impl Vault {
     /// The masked key for display, or an empty string when there is none.
     pub fn hint(&self, provider: &str) -> String {
         match self.get(provider) {
-            Ok(Some(k)) => mask(&k),
+            Ok(Some(k)) => mask(k.as_str()),
             _ => String::new(),
         }
     }
@@ -170,13 +173,16 @@ pub fn host_allowed(provider_host: &str, target_host: &str) -> bool {
 
 /// Mask a key for display: `sk-…a9F2`.
 pub fn mask(key: &str) -> String {
-    let chars: Vec<char> = key.chars().collect();
-    if chars.len() <= 8 {
-        return "…".to_string();
-    }
-    let head: String = chars[..3].iter().collect();
-    let tail: String = chars[chars.len() - 4..].iter().collect();
-    format!("{head}…{tail}")
+    let mut chars: Vec<char> = key.chars().collect();
+    let out = if chars.len() <= 8 {
+        "…".to_string()
+    } else {
+        let head: String = chars[..3].iter().collect();
+        let tail: String = chars[chars.len() - 4..].iter().collect();
+        format!("{head}…{tail}")
+    };
+    chars.zeroize();
+    out
 }
 
 /// Remove every occurrence of `key` from `text`. Used on error messages from
@@ -223,7 +229,7 @@ mod tests {
     #[test]
     fn memory_vault() {
         let v = Vault::memory();
-        assert_eq!(v.get("deepseek").unwrap(), None);
+        assert!(v.get("deepseek").unwrap().is_none());
         v.set("deepseek", "sk-1234567890a9F2").unwrap();
         assert_eq!(v.hint("deepseek"), "sk-…a9F2");
         v.remove("deepseek").unwrap();

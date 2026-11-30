@@ -193,6 +193,7 @@ function fillSelect(select, values, selected) {
 
 function openWizard() {
   wiz.mode = null;
+  $("wizard-cancel").hidden = !(settings && settings.setup_done);
   show("wizard");
   wizardStep(1);
 }
@@ -489,6 +490,7 @@ document.addEventListener("DOMContentLoaded", () => {
     showSummary();
   });
   $("finish").addEventListener("click", finishWizard);
+  $("wizard-cancel").addEventListener("click", () => { updateChip(); show("chat"); });
 
   $("settings-btn").addEventListener("click", () => { if (status) openWizard(); });
   $("model-chip").addEventListener("click", () => { if (status) openWizard(); });

@@ -79,7 +79,9 @@
     item.id = "lobster-throbber";
     item.setAttribute("removable", "false");
     item.setAttribute("tooltiptext", "Lobster");
-    for (const [cls, file] of [["lobster-idle", "throbber-idle.svg"], ["lobster-busy", "throbber-busy.svg"]]) {
+    for (const [cls, file] of [["lobster-idle", "throbber-idle.svg"], ["lobster-busy", "throbber-busy.svg"],
+                             ["lobster-think", "throbber-think.svg"], ["lobster-done", "throbber-done.svg"],
+                             ["lobster-error", "throbber-error.svg"]]) {
       const img = document.createElementNS("http://www.w3.org/1999/xhtml", "img");
       img.className = cls;
       img.setAttribute("src", BASE + file);
@@ -92,6 +94,24 @@
     gBrowser.tabContainer.addEventListener("TabAttrModified", update);
     gBrowser.tabContainer.addEventListener("TabSelect", update);
     update();
+
+    // Lobster AI states from the AI sidebar: thinking, done, error, idle.
+    // Done and error show for a few seconds, then the throbber goes back to normal.
+    let aiTimer = null;
+    const onAiState = (subject, topic, state) => {
+      clearTimeout(aiTimer);
+      if (state === "idle") item.removeAttribute("ai");
+      else item.setAttribute("ai", state);
+      item.setAttribute("tooltiptext", { thinking: "Lobster AI is thinking…", error: "Lobster AI ran into a problem" }[state] || "Lobster");
+      if (state === "done" || state === "error") {
+        aiTimer = setTimeout(() => {
+          item.removeAttribute("ai");
+          item.setAttribute("tooltiptext", "Lobster");
+        }, state === "done" ? 2500 : 5000);
+      }
+    };
+    Services.obs.addObserver(onAiState, "lobster-ai-state");
+    window.addEventListener("unload", () => Services.obs.removeObserver(onAiState, "lobster-ai-state"), { once: true });
   }
 
 

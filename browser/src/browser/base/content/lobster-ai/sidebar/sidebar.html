@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <title>Lobster AI</title>
+  <link rel="stylesheet" href="sidebar.css">
+  <script src="markdown.js" defer></script>
+  <script src="sidebar.js" defer></script>
+</head>
+<body>
+  <header>
+    <img src="../icons/ai.svg" alt="" class="logo">
+    <h1>Lobster AI</h1>
+    <button id="model-chip" class="chip" hidden title="Change the model"></button>
+    <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings">⚙</button>
+  </header>
+
+  <!-- Shown when DSH cannot be started -->
+  <section id="no-dsh" class="panel" hidden>
+    <h2>The AI service is not available</h2>
+    <p id="no-dsh-text">Lobster could not start DSH, its AI service.</p>
+    <button id="retry-btn" class="primary">Try again</button>
+  </section>
+
+  <!-- Setup wizard -->
+  <section id="wizard" class="panel" hidden>
+    <ol class="steps"><li data-step="1">Where</li><li data-step="2">Connect</li><li data-step="3">Done</li></ol>
+
+    <div class="step" data-step="1">
+      <h2>Where should the AI run?</h2>
+      <button class="choice" data-mode="local">
+        <strong>On this computer</strong>
+        <span>Free and private. Uses Ollama and a model you download. Slower on laptops without a strong graphics card.</span>
+      </button>
+      <button class="choice" data-mode="cloud">
+        <strong>With a cloud provider</strong>
+        <span>Fast and capable. Needs an API key from DeepSeek or OpenRouter; you pay them for what you use.</span>
+      </button>
+      <p class="note">You can change this later in Settings.</p>
+    </div>
+
+    <div class="step" data-step="2" data-mode="local">
+      <h2>Connect to Ollama</h2>
+      <p>Lobster looks for Ollama on this computer.</p>
+      <div class="status" id="local-status">Checking…</div>
+      <label>Model <select id="local-model"></select></label>
+      <div class="row">
+        <button class="ghost" data-back>Back</button>
+        <button id="local-test" class="ghost">Check again</button>
+        <button id="local-next" class="primary" disabled>Next</button>
+      </div>
+    </div>
+
+    <div class="step" data-step="2" data-mode="cloud">
+      <h2>Add your API key</h2>
+      <label>Provider <select id="cloud-provider"></select></label>
+      <p class="note"><a id="key-link" href="#" target="_blank" rel="noopener">Get a key from this provider</a></p>
+      <label>API key
+        <input id="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key">
+      </label>
+      <p class="note">The key goes straight to your system keychain. Lobster only sends it to the provider's own address, never shows it again, and never writes it to a file or log.</p>
+      <div class="status" id="cloud-status" hidden></div>
+      <label id="cloud-model-label" hidden>Model <input id="cloud-model" list="cloud-models" spellcheck="false"></label>
+      <datalist id="cloud-models"></datalist>
+      <div class="row">
+        <button class="ghost" data-back>Back</button>
+        <button id="key-save" class="primary">Save and test</button>
+        <button id="cloud-next" class="primary" hidden>Next</button>
+      </div>
+    </div>
+
+    <div class="step" data-step="3">
+      <h2>All set</h2>
+      <dl id="summary"></dl>
+      <p class="note">Page text is only sent when you ask about a page. Personal-data removal arrives in the next version; until then, avoid asking about pages with private details when using a cloud provider.</p>
+      <div class="row">
+        <button class="ghost" data-back>Back</button>
+        <button id="finish" class="primary">Start using Lobster AI</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Chat -->
+  <section id="chat" hidden>
+    <div class="quick">
+      <button id="summarize-btn">Summarise page</button>
+      <button id="explain-btn">Explain selection</button>
+      <button id="clear-btn" class="ghost" title="Start a new conversation">New</button>
+    </div>
+    <div id="log" aria-live="polite">
+      <p class="hello">Ask anything, or ask about the page you are on.</p>
+    </div>
+    <form id="ask-form">
+      <label class="check"><input type="checkbox" id="use-page" checked> Include this page</label>
+      <div class="ask-row">
+        <textarea id="prompt" rows="2" placeholder="Ask Lobster AI…"></textarea>
+        <button id="send-btn" class="primary" type="submit" title="Send (Enter)">➤</button>
+        <button id="stop-btn" class="danger" type="button" hidden title="Stop">■</button>
+      </div>
+    </form>
+  </section>
+</body>
+</html>

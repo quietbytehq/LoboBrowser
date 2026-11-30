@@ -1,0 +1,34 @@
+{
+  "manifest_version": 2,
+  "name": "Lobster AI",
+  "version": "0.2.0",
+  "description": "The AI sidebar of Lobster Browser. Talks only to DSH, the local AI service; API keys stay in your system keychain.",
+  "browser_specific_settings": {
+    "gecko": { "id": "lobster-ai@quietbyte" }
+  },
+  "hidden": true,
+  "permissions": ["nativeMessaging", "tabs", "<all_urls>", "menus", "storage"],
+  "background": { "scripts": ["background.js"] },
+  "sidebar_action": {
+    "default_title": "Lobster AI",
+    "default_panel": "sidebar/sidebar.html",
+    "default_icon": "icons/ai.svg",
+    "open_at_install": false
+  },
+  "commands": {
+    "_execute_sidebar_action": {
+      "suggested_key": { "default": "Alt+Shift+A" },
+      "description": "Open or close Lobster AI"
+    }
+  },
+  "experiment_apis": {
+    "lobster": {
+      "schema": "experiment-apis/schema.json",
+      "parent": {
+        "scopes": ["addon_parent"],
+        "script": "experiment-apis/api.js",
+        "paths": [["lobster"]]
+      }
+    }
+  }
+}

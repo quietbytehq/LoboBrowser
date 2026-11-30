@@ -11,7 +11,7 @@
 
 ---
 
-> **Status:** early development (Phase 0 — Foundations). Nothing to download yet.
+> **Status:** v0.1.0 (core browser) is out as a pre-release on [GitHub Releases](https://github.com/quietbytehq/LoboBrowser/releases). Phase 2, the AI sidebar and DSH, is in progress.
 
 ## What it is
 
@@ -50,13 +50,17 @@ LoboBrowser/
 │       ├── vault/      API key vault on top of the OS keychain
 │       ├── router/     Sends each request to the chosen model provider
 │       └── gateway/    Privacy gateway and spending limits
-├── docs/               Architecture and build guides
+├── docs/               Architecture, build, performance and DSH guides
 └── assets/             Logo and artwork
 ```
 
 ## Building
 
 See [docs/BUILD.md](docs/BUILD.md). In short: a Linux machine with about 40 GB of free disk and 16 GB+ of RAM, Node.js for surfer, and Rust for DSH.
+
+## AI sidebar and DSH
+
+How the sidebar, DSH and the key vault fit together: [docs/DSH.md](docs/DSH.md).
 
 ## Roadmap
 

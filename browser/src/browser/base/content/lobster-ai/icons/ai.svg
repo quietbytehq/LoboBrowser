@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="context-fill" fill-opacity="context-fill-opacity">
+  <!-- Lobster AI: a spark over a speech bubble -->
+  <path d="M2.5 3.5h7A1.5 1.5 0 0 1 11 5v4.5A1.5 1.5 0 0 1 9.5 11H6l-2.6 2.2a.4.4 0 0 1-.65-.3V11h-.25A1.5 1.5 0 0 1 1 9.5V5a1.5 1.5 0 0 1 1.5-1.5Z" fill="none" stroke="context-fill" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M12.5 1l.55 1.45L14.5 3l-1.45.55L12.5 5l-.55-1.45L10.5 3l1.45-.55Z"/>
+  <circle cx="4" cy="7.25" r=".9"/><circle cx="6" cy="7.25" r=".9"/><circle cx="8" cy="7.25" r=".9"/>
+</svg>

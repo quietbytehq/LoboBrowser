@@ -1,0 +1,24 @@
+[
+  {
+    "namespace": "lobster",
+    "description": "Lobster Browser glue for the AI sidebar",
+    "functions": [
+      {
+        "name": "setAgentState",
+        "type": "function",
+        "description": "Show the AI state on the toolbar throbber.",
+        "async": true,
+        "parameters": [
+          { "name": "state", "type": "string", "enum": ["idle", "thinking", "done", "error"] }
+        ]
+      },
+      {
+        "name": "ensureHost",
+        "type": "function",
+        "description": "Register the DSH binary shipped with the browser as a native messaging host. Resolves to a status string.",
+        "async": true,
+        "parameters": []
+      }
+    ]
+  }
+]

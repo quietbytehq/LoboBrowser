@@ -2,7 +2,10 @@
 //!
 //! The browser talks to DSH through Firefox native messaging: each message is
 //! UTF-8 JSON preceded by its length as a 32-bit unsigned integer in native
-//! byte order.
+//! byte order. Every message is an object with a `type` field.
+//!
+//! Rule: no message from DSH to the browser ever contains an API key. The
+//! only key-related data that leaves DSH is a masked hint such as `sk-…a9F2`.
 
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
@@ -10,28 +13,167 @@ use std::io::{self, Read, Write};
 /// Largest message DSH accepts from the browser (1 MiB).
 pub const MAX_MESSAGE_BYTES: u32 = 1024 * 1024;
 
+/// What the user wants done with an `Ask`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Task {
+    /// A free question, optionally about the page.
+    #[default]
+    Ask,
+    /// Summarise the page.
+    Summarize,
+    /// Explain the selected text.
+    Explain,
+}
+
+/// One earlier turn of the conversation in the sidebar.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Turn {
+    /// `user` or `assistant`.
+    pub role: String,
+    pub text: String,
+}
+
+/// The page the user is looking at. All of it is untrusted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct Page {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub selection: String,
+}
+
+/// User settings kept by DSH (never contains keys).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Settings {
+    /// The setup wizard has been completed.
+    #[serde(default)]
+    pub setup_done: bool,
+    /// Provider used by default (`ollama`, `deepseek`, `openrouter`).
+    #[serde(default = "default_provider")]
+    pub provider: String,
+    /// Model used by default; empty means the provider's default.
+    #[serde(default)]
+    pub model: String,
+}
+
+fn default_provider() -> String {
+    "ollama".to_string()
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            setup_done: false,
+            provider: default_provider(),
+            model: String::new(),
+        }
+    }
+}
+
 /// A request from the browser to DSH.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Request {
     /// Health check.
     Ping,
-    /// Ask a model a question, optionally about the current page.
+    /// Providers, which ones have keys, and the settings.
+    Status,
+    /// Store a key in the OS keychain. The key is never sent back.
+    SetKey { provider: String, key: String },
+    /// Delete a provider's key from the keychain.
+    RemoveKey { provider: String },
+    /// Check that a provider answers with the stored key (or is running, for local).
+    TestProvider { provider: String },
+    /// Models a provider offers.
+    ListModels { provider: String },
+    /// Replace the settings.
+    SaveSettings { settings: Settings },
+    /// Ask a model. Answers stream back as `Delta` messages, then `Done`.
     Ask {
+        id: String,
         provider: String,
+        #[serde(default)]
         model: String,
+        #[serde(default)]
+        task: Task,
+        #[serde(default)]
         prompt: String,
-        page_text: Option<String>,
+        #[serde(default)]
+        page: Option<Page>,
+        #[serde(default)]
+        history: Vec<Turn>,
     },
+    /// Stop a running `Ask`.
+    Cancel { id: String },
+}
+
+/// Status of one provider, as shown in the sidebar.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderStatus {
+    pub id: String,
+    pub name: String,
+    /// `cloud` or `local`.
+    pub location: String,
+    pub needs_key: bool,
+    pub has_key: bool,
+    /// Masked key, for example `sk-…a9F2`. Empty when there is no key.
+    pub key_hint: String,
+    pub default_model: String,
+    /// Where users get a key.
+    pub key_url: String,
 }
 
 /// A reply from DSH to the browser. Never contains an API key.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Response {
-    Pong { version: String },
-    Answer { text: String },
-    Error { message: String },
+    Pong {
+        version: String,
+    },
+    Status {
+        version: String,
+        providers: Vec<ProviderStatus>,
+        settings: Settings,
+    },
+    KeySaved {
+        provider: String,
+        key_hint: String,
+    },
+    KeyRemoved {
+        provider: String,
+    },
+    TestResult {
+        provider: String,
+        ok: bool,
+        message: String,
+    },
+    Models {
+        provider: String,
+        models: Vec<String>,
+    },
+    Settings {
+        settings: Settings,
+    },
+    /// A piece of a streamed answer.
+    Delta {
+        id: String,
+        text: String,
+    },
+    /// The answer is complete (or was cancelled).
+    Done {
+        id: String,
+        cancelled: bool,
+    },
+    Error {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        message: String,
+    },
 }
 
 /// Read one native-messaging message. Returns `Ok(None)` at end of input.
@@ -90,5 +232,30 @@ mod tests {
         let mut buf = (MAX_MESSAGE_BYTES + 1).to_ne_bytes().to_vec();
         buf.extend_from_slice(b"{}");
         assert!(read_message::<_, Request>(&mut buf.as_slice()).is_err());
+    }
+
+    #[test]
+    fn ask_from_browser_json() {
+        let json = r#"{"type":"ask","id":"1","provider":"ollama","task":"summarize",
+            "page":{"title":"T","url":"https://e.x","text":"body"}}"#;
+        let req: Request = serde_json::from_str(json).unwrap();
+        match req {
+            Request::Ask { task, page, model, .. } => {
+                assert_eq!(task, Task::Summarize);
+                assert_eq!(page.unwrap().text, "body");
+                assert!(model.is_empty());
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn error_without_id_omits_field() {
+        let s = serde_json::to_string(&Response::Error {
+            id: None,
+            message: "x".into(),
+        })
+        .unwrap();
+        assert_eq!(s, r#"{"type":"error","message":"x"}"#);
     }
 }

@@ -23,9 +23,17 @@
 #lobster-throbber > .lobster-busy { display: none; }
 #lobster-throbber[busy] > .lobster-idle { display: none; }
 #lobster-throbber[busy] > .lobster-busy { display: block; }
+/* Lobster AI states override page loading */
+#lobster-throbber > :is(.lobster-think, .lobster-done, .lobster-error) { display: none; }
+#lobster-throbber[ai] > img { display: none !important; }
+#lobster-throbber[ai="thinking"] > .lobster-think,
+#lobster-throbber[ai="done"] > .lobster-done,
+#lobster-throbber[ai="error"] > .lobster-error { display: block !important; }
 @media (prefers-reduced-motion: reduce) {
   #lobster-throbber[busy] > .lobster-busy { display: none; }
   #lobster-throbber[busy] > .lobster-idle { display: block; opacity: 0.6; }
+  #lobster-throbber[ai="thinking"] > .lobster-think { display: none !important; }
+  #lobster-throbber[ai="thinking"] > .lobster-idle { display: block !important; opacity: 0.6; }
 }
 
 /* The address bar lives in the top layer, above the splash; hide it while the splash shows */

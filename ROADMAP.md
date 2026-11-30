@@ -5,36 +5,36 @@ Each phase ends in a tagged GitHub release. Estimates are rough, part-time.
 
 ## Phase 0 — Foundations (1–2 weeks)
 
-- [ ] Check "Lobster Browser" is free on GitHub, Flathub and the Snap Store
-- [ ] Create this repo with licence, README and roadmap
-- [ ] Logo icon sizes (16–512 px) and a flat one-colour version for the toolbar
-- [ ] Build environment ready (about 40 GB disk, 16 GB+ RAM)
-- [ ] Plain Firefox ESR builds from source through surfer
-- [ ] Design the Rust DSH: module layout, config format, native messaging protocol
-- [ ] GitHub Actions for Linux builds
+- [x] Check "Lobster Browser" is free on GitHub, Flathub and the Snap Store
+- [x] Create this repo with licence, README and roadmap
+- [x] Logo icon sizes (16–512 px) and a flat one-colour version for the toolbar
+- [x] Build environment ready (about 40 GB disk, 16 GB+ RAM)
+- [x] Plain Firefox ESR builds from source through surfer
+- [x] Design the Rust DSH: module layout, config format, native messaging protocol
+- [ ] GitHub Actions for Linux builds (moved to Phase 5; builds are local for now)
 
 **Gate:** stock Firefox ESR builds from the repo, locally and in CI.
 
 ## Phase 1 — Core browser (v0.1, 3–5 weeks)
 
-- [ ] Lobster branding: app name, profile, icons, about page, new-tab page
-- [ ] Light and dark theme
-- [ ] Splash on first launch after each reboot (can be turned off; still logo with reduce-motion)
-- [ ] Lobster throbber in the toolbar: ring orbits while a page loads
-- [ ] uBlock Origin bundled and on by default; shield button per site
-- [ ] Remove telemetry, Pocket, sponsored content, Firefox's AI chatbot sidebar
-- [ ] Tuned performance settings; unload inactive tabs
-- [ ] Search: Google (normal), DuckDuckGo (private), plus Brave Search, Startpage, SearXNG
-- [ ] Linux tarball and AppImage
+- [x] Lobster branding: app name, profile, icons, about page, new-tab page
+- [x] Light and dark theme
+- [x] Splash on first launch after each reboot (can be turned off; still logo with reduce-motion)
+- [x] Lobster throbber in the toolbar: ring orbits while a page loads
+- [x] uBlock Origin bundled and on by default (per-site shield button: uBlock's own toolbar button)
+- [x] Remove telemetry, Pocket, sponsored content, Firefox's AI chatbot sidebar
+- [x] Tuned performance settings; unload inactive tabs
+- [x] Search: Google (normal), DuckDuckGo (private), plus Brave Search, Startpage (SearXNG: add your own instance)
+- [x] Linux tarball and AppImage
 
 **Gate:** one week as your main browser with no blocking bugs, no slower than stock Firefox.
 
 ## Phase 2 — DSH core and AI sidebar (v0.2, 4–6 weeks)
 
-- [ ] Rust DSH service: starts on first use, stops when idle
-- [ ] Native messaging link between browser and DSH
-- [ ] Model router: DeepSeek and OpenRouter, plus Ollama for local models
-- [ ] Key vault: OS keychain, keys locked to provider domains, masked in the UI, never logged
+- [x] Rust DSH service: starts on first use, stops when idle
+- [x] Native messaging link between browser and DSH
+- [x] Model router: DeepSeek and OpenRouter, plus Ollama for local models
+- [x] Key vault: OS keychain, keys locked to provider domains, masked in the UI, never logged
 - [ ] Setup wizard: mode, provider and key, summary
 - [ ] AI sidebar: ask about the page, summarise, explain a selection
 - [ ] Throbber states: thinking, done, error

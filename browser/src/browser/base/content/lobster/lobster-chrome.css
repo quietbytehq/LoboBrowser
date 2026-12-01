@@ -104,6 +104,15 @@
   --toolbar-field-border-color-focus: #c13cff;
   --focus-outline-color: #c13cff;
   --panel-background-color: #13173a;
+  --panel-text-color: #e6e9ff;
+  --panel-border-color: rgba(255, 255, 255, 0.14);
+  --panel-separator-color: rgba(255, 255, 255, 0.1);
+  --button-background-color: rgba(255, 255, 255, 0.08);
+  --button-background-color-hover: rgba(255, 255, 255, 0.14);
+  --button-background-color-active: rgba(255, 255, 255, 0.2);
+  --button-text-color: #e6e9ff;
+  --button-text-color-hover: #ffffff;
+  --button-text-color-active: #ffffff;
 }
 :root[lobster-theme="neon"]:not([lwtheme]) #navigator-toolbox {
   background-image: radial-gradient(900px 220px at 8% -40%, rgba(123, 60, 255, 0.5), transparent 70%),
@@ -134,6 +143,16 @@
   --toolbar-field-border-color: #2a2340;
   --toolbar-field-border-color-focus: #ff4fa3;
   --focus-outline-color: #ff4fa3;
+  --panel-background-color: #fffdf8;
+  --panel-text-color: #2a2340;
+  --panel-border-color: #2a2340;
+  --panel-separator-color: rgba(42, 35, 64, 0.2);
+  --button-background-color: #ffffff;
+  --button-background-color-hover: #ffe3f1;
+  --button-background-color-active: #ffd0e6;
+  --button-text-color: #2a2340;
+  --button-text-color-hover: #2a2340;
+  --button-text-color-active: #2a2340;
 }
 :root[lobster-theme="pastel"]:not([lwtheme]) #navigator-toolbox {
   background-image: linear-gradient(90deg, #ffe3f1, #e3ecff 55%, #dcfff2) !important;
@@ -172,6 +191,16 @@
   --toolbar-field-border-color: #ffffff;
   --toolbar-field-border-color-focus: #7b2ff7;
   --focus-outline-color: #7b2ff7;
+  --panel-background-color: #f6f7fc;
+  --panel-text-color: #0e1530;
+  --panel-border-color: rgba(14, 21, 48, 0.15);
+  --panel-separator-color: rgba(14, 21, 48, 0.12);
+  --button-background-color: rgba(14, 21, 48, 0.06);
+  --button-background-color-hover: rgba(14, 21, 48, 0.1);
+  --button-background-color-active: rgba(14, 21, 48, 0.15);
+  --button-text-color: #0e1530;
+  --button-text-color-hover: #0e1530;
+  --button-text-color-active: #0e1530;
 }
 :root[lobster-theme="holo"]:not([lwtheme]) #navigator-toolbox {
   background-image: linear-gradient(120deg, #c9d3e8, #f3f5fa 30%, #d7c9f2 55%, #c4ecf2 80%, #eef1f8) !important;
@@ -181,3 +210,13 @@
   box-shadow: 0 2px 10px rgba(43, 58, 120, 0.35) !important;
   outline: none !important;
 }
+
+/* Menus and panels (app menu, downloads, extensions) follow the theme too */
+:root[lobster-theme]:not([lwtheme]) panel,
+:root[lobster-theme]:not([lwtheme]) menupopup { color-scheme: inherit; }
+:root[lobster-theme]:not([lwtheme]) .subviewbutton { color: var(--panel-text-color) !important; }
+:root[lobster-theme]:not([lwtheme]) .subviewbutton[disabled] { opacity: 0.45; }
+:root[lobster-theme="neon"]:not([lwtheme]) .subviewbutton:not([disabled]):hover { background-color: rgba(193, 60, 255, 0.22) !important; }
+:root[lobster-theme="pastel"]:not([lwtheme]) .subviewbutton:not([disabled]):hover { background-color: #ffe3f1 !important; }
+:root[lobster-theme="holo"]:not([lwtheme]) .subviewbutton:not([disabled]):hover { background-color: rgba(123, 47, 247, 0.12) !important; }
+:root[lobster-theme="pastel"]:not([lwtheme]) panel { --panel-border-radius: 14px; }

@@ -135,3 +135,24 @@ form { border-top: 1px solid var(--line); padding: 8px 10px 10px; }
 .choice { border-radius: 14px; box-shadow: var(--pop); }
 .status { border-radius: 10px; }
 .chip { border-width: var(--border-w); }
+
+/* Chat / Agent */
+.mode { display: flex; gap: 6px; padding: 8px 10px 0; }
+.mode button { flex: 1; border-radius: 999px; font-weight: 600; }
+.mode button[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent-text); border-color: transparent; box-shadow: var(--pop); }
+.agent-panel { margin: 8px 10px 0; padding: 10px; border-radius: 14px; background: var(--panel); border: var(--border-w) solid var(--line); }
+.agent-panel .note { margin: 4px 0; }
+.switch-row { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text); }
+.switch-row input, .tab-row input { width: auto; display: inline-block; margin: 0; }
+.agent-panel details { margin: 6px 0; }
+.agent-panel summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+.tab-list { max-height: 160px; overflow: auto; margin-top: 6px; }
+.tab-row { display: flex; align-items: center; gap: 6px; margin: 3px 0; font-size: 12px; color: var(--text); }
+.tab-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg.step { background: transparent; border: 0; padding: 2px 4px; margin: 2px 0; font-size: 12px; color: var(--muted); }
+.msg.step.failed, .msg.step.denied { color: var(--bad); }
+.msg.approve { border: var(--border-w) solid var(--accent); background: var(--panel); box-shadow: var(--pop); }
+.msg.approve p { margin: 0 0 8px; font-weight: 600; }
+.msg.approve .row { margin-top: 0; }
+.msg.approve.allowed { border-color: var(--good); }
+.msg.approve.denied { border-color: var(--bad); }

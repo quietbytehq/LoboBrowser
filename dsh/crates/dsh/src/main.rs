@@ -227,6 +227,45 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
                 }
             });
         }
+        Request::Agent { id, provider, model, messages, tools } => {
+            if id.is_empty() || id.len() > 64 {
+                send(out, &error(None, "invalid request id"));
+                return;
+            }
+            let cancel = Arc::new(AtomicBool::new(false));
+            {
+                let mut running = state.running.lock().unwrap();
+                if running.len() >= MAX_RUNNING_ASKS {
+                    drop(running);
+                    send(out, &error(Some(id), "Lobster AI is already busy. Wait for it to finish, or stop it."));
+                    return;
+                }
+                running.insert(id.clone(), cancel.clone());
+            }
+            let (state, out) = (state.clone(), out.clone());
+            thread::spawn(move || {
+                let result = (|| {
+                    let p = router::find(&provider).ok_or_else(|| format!("unknown provider {provider}"))?;
+                    let key = key_for(&state, p)?;
+                    let key = key.as_ref().map(|k| k.as_str());
+                    let model = router::pick_model(p, &model, key)?;
+                    let messages = router::build_agent_messages(&messages);
+                    router::stream_agent(p, key, &model, messages, &tools, &cancel, |text| {
+                        send(&out, &Response::Delta { id: id.clone(), text: text.to_string() });
+                    })
+                })();
+                state.running.lock().unwrap().remove(&id);
+                match result {
+                    Ok((cancelled, calls)) => {
+                        if !calls.is_empty() && !cancelled {
+                            send(&out, &Response::ToolCalls { id: id.clone(), calls });
+                        }
+                        send(&out, &Response::Done { id, cancelled });
+                    }
+                    Err(m) => send(&out, &error(Some(id), m)),
+                }
+            });
+        }
         Request::Cancel { id } => {
             if let Some(flag) = state.running.lock().unwrap().get(&id) {
                 flag.store(true, Ordering::Relaxed);

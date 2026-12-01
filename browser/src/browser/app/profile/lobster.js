@@ -81,3 +81,16 @@ pref("lobster.update.check", true);
 // --- Look: Lobster theme (neon = Neon Night, pastel = Pastel Pop, holo = Holo Chrome) ---
 // Switch on the welcome page or by right-clicking the Lobster logo at the top right.
 pref("lobster.theme", "neon");
+
+// --- Privacy quick wins ---
+// Cookie banners: reject automatically where possible (normal and private windows).
+pref("cookiebanners.service.mode", 1);
+pref("cookiebanners.service.mode.privateBrowsing", 1);
+// HTTPS-only: always load the secure version, warn if a site has none.
+pref("dom.security.https_only_mode", true);
+// Strict tracking protection plus fingerprinting protection.
+pref("browser.contentblocking.category", "strict");
+pref("privacy.trackingprotection.enabled", true);
+pref("privacy.trackingprotection.socialtracking.enabled", true);
+pref("privacy.fingerprintingProtection", true);
+pref("network.cookie.cookieBehavior", 5);

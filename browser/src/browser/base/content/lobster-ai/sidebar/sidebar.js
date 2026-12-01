@@ -38,11 +38,13 @@ function touch() {
 
 function onMessage(msg) {
   touch();
-  if ((msg.type === "delta" || msg.type === "done" || msg.type === "error") && msg.id) {
+  if ((msg.type === "delta" || msg.type === "done" || msg.type === "error" || msg.type === "tool_calls") && msg.id) {
     const a = asks.get(msg.id);
     if (!a) return;
     if (msg.type === "delta") {
       a.onDelta(msg.text);
+    } else if (msg.type === "tool_calls") {
+      if (a.onToolCalls) a.onToolCalls(msg.calls);
     } else {
       asks.delete(msg.id);
       if (msg.type === "done") a.resolve(msg);
@@ -457,6 +459,20 @@ async function takePending() {
   else ask({ task: "summarize", tabId: p.tabId });
 }
 
+// Chat (answers questions) or Agent (does things in shared tabs).
+let mode = "chat";
+function setMode(m) {
+  mode = m;
+  for (const b of document.querySelectorAll(".mode button")) b.setAttribute("aria-pressed", String(b.dataset.mode === m));
+  $("agent-panel").hidden = m !== "agent";
+  $("use-page-row").hidden = m === "agent";
+  $("summarize-btn").hidden = m === "agent";
+  $("explain-btn").hidden = m === "agent";
+  $("prompt").placeholder = m === "agent"
+    ? "Tell Lobster AI what to do, e.g. “Compare the laptops in my shared tabs”"
+    : "Ask Lobster AI…";
+}
+
 // ---------------------------------------------------------------------------
 // Wiring
 // ---------------------------------------------------------------------------
@@ -509,6 +525,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("explain-btn").addEventListener("click", () => ask({ task: "explain" }));
   $("clear-btn").addEventListener("click", () => {
     history.length = 0;
+    if (typeof agent !== "undefined" && !agent.running) agent.messages.length = 0;
     $("log").replaceChildren();
     const p = document.createElement("p");
     p.className = "hello";
@@ -520,8 +537,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const prompt = $("prompt").value.trim();
     if (!prompt) return;
     $("prompt").value = "";
-    ask({ task: "ask", prompt, usePage: $("use-page").checked });
+    if (mode === "agent") runAgent(prompt);
+    else ask({ task: "ask", prompt, usePage: $("use-page").checked });
   });
+  for (const b of document.querySelectorAll(".mode button")) {
+    b.addEventListener("click", () => setMode(b.dataset.mode));
+  }
+  setMode("chat");
   $("prompt").addEventListener("keydown", e => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -529,6 +551,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
   $("stop-btn").addEventListener("click", () => {
+    if (typeof stopAgent === "function" && stopAgent()) return;
     if (currentAsk && port) port.postMessage({ type: "cancel", id: currentAsk });
   });
 

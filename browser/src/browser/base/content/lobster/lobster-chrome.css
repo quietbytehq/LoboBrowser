@@ -220,3 +220,14 @@
 :root[lobster-theme="pastel"]:not([lwtheme]) .subviewbutton:not([disabled]):hover { background-color: #ffe3f1 !important; }
 :root[lobster-theme="holo"]:not([lwtheme]) .subviewbutton:not([disabled]):hover { background-color: rgba(123, 47, 247, 0.12) !important; }
 :root[lobster-theme="pastel"]:not([lwtheme]) panel { --panel-border-radius: 14px; }
+
+/* Tabs shared with Lobster AI: a small glowing dot on the tab icon */
+.tabbrowser-tab[lobster-shared] .tab-icon-stack::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: -3px; inset-block-end: -3px;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: linear-gradient(135deg, #ff6a3d, #c13cff);
+  box-shadow: 0 0 0 1.5px var(--toolbox-background-color, #0b0f24), 0 0 6px rgba(193, 60, 255, 0.8);
+}
+.tabbrowser-tab[lobster-shared] .tab-icon-stack { position: relative; }

@@ -108,8 +108,31 @@ pub enum Request {
         #[serde(default)]
         history: Vec<Turn>,
     },
-    /// Stop a running `Ask`.
+    /// One step of an agent task. The browser keeps the conversation (including
+    /// tool results) and runs the tools; DSH adds its own system prompt, sends
+    /// the step to the model and streams back text and any tool calls.
+    Agent {
+        id: String,
+        provider: String,
+        #[serde(default)]
+        model: String,
+        /// OpenAI-style chat messages: user, assistant (with tool_calls) and tool.
+        messages: Vec<serde_json::Value>,
+        /// OpenAI-style tool definitions.
+        #[serde(default)]
+        tools: Vec<serde_json::Value>,
+    },
+    /// Stop a running `Ask` or `Agent` step.
     Cancel { id: String },
+}
+
+/// A tool the model wants the browser to run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolCall {
+    pub id: String,
+    pub name: String,
+    /// JSON-encoded arguments, exactly as the model produced them.
+    pub arguments: String,
 }
 
 /// Status of one provider, as shown in the sidebar.
@@ -163,6 +186,11 @@ pub enum Response {
     Delta {
         id: String,
         text: String,
+    },
+    /// The model asked for tools to be run (agent steps only). Sent before `Done`.
+    ToolCalls {
+        id: String,
+        calls: Vec<ToolCall>,
     },
     /// The answer is complete (or was cancelled).
     Done {

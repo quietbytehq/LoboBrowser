@@ -34,6 +34,22 @@
         "description": "The Lobster theme in use: neon, pastel or holo.",
         "async": true,
         "parameters": []
+      },
+      {
+        "name": "setTabShared",
+        "type": "function",
+        "description": "Mark a tab as shared with Lobster AI (shows a badge on the tab).",
+        "async": true,
+        "parameters": [
+          {
+            "name": "tabId",
+            "type": "integer"
+          },
+          {
+            "name": "shared",
+            "type": "boolean"
+          }
+        ]
       }
     ]
   }

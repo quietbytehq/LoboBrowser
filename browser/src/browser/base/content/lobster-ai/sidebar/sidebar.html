@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="sidebar.css">
   <script src="markdown.js" defer></script>
   <script src="sidebar.js" defer></script>
+  <script src="agent.js" defer></script>
 </head>
 <body>
   <header>
@@ -86,6 +87,21 @@
 
   <!-- Chat -->
   <section id="chat" hidden>
+    <div class="mode" role="group" aria-label="Mode">
+      <button type="button" data-mode="chat">💬 Chat</button>
+      <button type="button" data-mode="agent">⚡ Agent</button>
+    </div>
+    <div id="agent-panel" class="agent-panel" hidden>
+      <label class="switch-row"><input type="checkbox" id="agent-switch"> <strong>Tab access</strong></label>
+      <p id="agent-tabs-note" class="note"></p>
+      <details>
+        <summary>Tabs Lobster AI may use</summary>
+        <div id="agent-tabs" class="tab-list"></div>
+        <p class="note">Or right-click a tab → “Share with Lobster AI”. Tabs it opens itself are shared and marked automatically.</p>
+      </details>
+      <label class="check"><input type="checkbox" id="agent-ask-every"> Ask before every action</label>
+      <p class="note">Lobster AI always asks before submitting, buying, sending, logging in or downloading, and never types passwords.</p>
+    </div>
     <div class="quick">
       <button id="summarize-btn">Summarise page</button>
       <button id="explain-btn">Explain selection</button>
@@ -95,7 +111,7 @@
       <p class="hello">Ask anything, or ask about the page you are on.</p>
     </div>
     <form id="ask-form">
-      <label class="check"><input type="checkbox" id="use-page" checked> Include this page</label>
+      <label class="check" id="use-page-row"><input type="checkbox" id="use-page" checked> Include this page</label>
       <div class="ask-row">
         <textarea id="prompt" rows="2" placeholder="Ask Lobster AI…"></textarea>
         <button id="send-btn" class="primary" type="submit" title="Send (Enter)">➤</button>

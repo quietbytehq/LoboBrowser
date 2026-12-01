@@ -10,9 +10,16 @@ const HOST_NAME = "io.github.quietbytehq.dsh";
 const EXTENSION_ID = "lobster-ai@quietbyte";
 
 this.lobster = class extends ExtensionAPI {
-  getAPI() {
+  getAPI(context) {
     return {
       lobster: {
+        async setTabShared(tabId, shared) {
+          const tab = context.extension.tabManager.get(tabId, null);
+          if (tab && tab.nativeTab) {
+            tab.nativeTab.toggleAttribute("lobster-shared", !!shared);
+          }
+        },
+
         async getTheme() {
           const t = Services.prefs.getStringPref("lobster.theme", "neon");
           return ["neon", "pastel", "holo"].includes(t) ? t : "neon";

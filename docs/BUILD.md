@@ -12,7 +12,7 @@ The first Firefox build can take one to several hours depending on your CPU. Lat
 
 ## 1. Browser (Firefox ESR fork)
 
-The browser is managed with [surfer](https://github.com/zen-browser/surfer) (pinned to 1.14.9 in `browser/package.json`), the open-source fork tool used by Zen Browser. The project is already set up: `browser/surfer.json` picks Firefox ESR 153.6.0esr and names the app Lobster, and `browser/configs/` holds the build settings.
+The browser is managed with [surfer](https://github.com/zen-browser/surfer) (pinned to 1.14.9 in `browser/package.json`), the open-source fork tool used by Zen Browser. The project is already set up: `browser/surfer.json` picks Firefox ESR 153.8.0esr and names the app Lobster, and `browser/configs/` holds the build settings.
 
 > Always run surfer through `./node_modules/.bin/surfer`, not a bare `npx surfer`: an unrelated npm package is also called "surfer", and npx will fetch it if the local install is missing.
 

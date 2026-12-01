@@ -6,7 +6,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VER=$(node -p 'require("./surfer.json").brands.lobster.release.displayVersion')
-SRC=$(ls engine/obj-*/dist/lobster-*.linux-x86_64.tar.xz | head -1)
+SRC=$(ls -t engine/obj-*/dist/lobster-"$VER".*linux-x86_64.tar.xz | head -1)
+[ -f "$SRC" ] || { echo "No surfer package for version $VER"; exit 1; }
 OUT=release; WORK=build-logs/pkg; TOOLS=build-logs/tools
 rm -rf "$WORK"; mkdir -p "$WORK" "$OUT" "$TOOLS"
 

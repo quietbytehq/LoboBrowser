@@ -74,6 +74,26 @@
   // comet circles it and the logo glows. Clicking it opens Lobster AI.
   // AI states come from the sidebar: thinking (violet), done (green), error (red).
   // ---------------------------------------------------------------------------
+  // ---------------------------------------------------------------------------
+  // Themes: lobster.theme = "neon" (default) | "pastel" | "holo". Applied live.
+  // Websites follow along: dark for Neon Night, light for the other two.
+  // ---------------------------------------------------------------------------
+  const THEMES = { neon: "Neon Night", pastel: "Pastel Pop", holo: "Holo Chrome" };
+  function currentTheme() {
+    const t = Services.prefs.getStringPref("lobster.theme", "neon");
+    return t in THEMES ? t : "neon";
+  }
+  function applyTheme() {
+    const t = currentTheme();
+    document.documentElement.setAttribute("lobster-theme", t);
+    // 0 = dark, 1 = light for web content.
+    Services.prefs.setIntPref("layout.css.prefers-color-scheme.content-override", t === "neon" ? 0 : 1);
+  }
+  applyTheme();
+  const themeObserver = () => applyTheme();
+  Services.prefs.addObserver("lobster.theme", themeObserver);
+  window.addEventListener("unload", () => Services.prefs.removeObserver("lobster.theme", themeObserver), { once: true });
+
   const AI_SIDEBAR = "lobster-ai_quietbyte-sidebar-action";
   function addThrobber() {
     const target = document.getElementById("nav-bar-customization-target");
@@ -113,6 +133,24 @@
     });
     gBrowser.tabContainer.addEventListener("TabSelect", refresh);
     refresh();
+
+    // Right-click the logo to switch themes.
+    const menu = document.createXULElement("menupopup");
+    menu.id = "lobster-theme-menu";
+    for (const [key, label] of Object.entries(THEMES)) {
+      const mi = document.createXULElement("menuitem");
+      mi.setAttribute("type", "radio");
+      mi.setAttribute("name", "lobster-theme");
+      mi.setAttribute("label", label);
+      mi.addEventListener("command", () => Services.prefs.setStringPref("lobster.theme", key));
+      mi.dataset.theme = key;
+      menu.append(mi);
+    }
+    menu.addEventListener("popupshowing", () => {
+      for (const mi of menu.children) mi.setAttribute("checked", String(mi.dataset.theme === currentTheme()));
+    });
+    document.getElementById("mainPopupSet").append(menu);
+    item.setAttribute("context", "lobster-theme-menu");
 
     item.addEventListener("click", e => {
       if (e.button !== 0) return;

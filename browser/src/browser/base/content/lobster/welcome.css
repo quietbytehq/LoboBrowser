@@ -30,5 +30,29 @@ a { color: var(--soft); }
 a:hover { color: var(--gold); }
 .note { text-align: center; color: var(--quiet); font-size: 13px; margin-top: 18px; }
 @media (max-width: 480px) { .row { flex-direction: column; align-items: stretch; } select { min-width: 0; } }
-.theme-note { margin: 12px 0 0; color: var(--soft); font-size: 14px; }
-.theme-note button { margin-left: 8px; padding: 4px 12px; cursor: pointer; border-color: var(--accent); }
+.theme-note { margin: 12px 0 0; color: var(--soft); font-size: 13px; }
+.themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.themes button { cursor: pointer; padding: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: start; border-radius: 14px; }
+.themes button small { color: var(--quiet); font-size: 12px; line-height: 1.3; }
+.themes button[aria-checked="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent), 0 0 18px rgba(255, 106, 43, .25); }
+.swatch { width: 100%; height: 54px; border-radius: 10px; display: flex; gap: 5px; align-items: flex-end; padding: 7px; margin-bottom: 4px; }
+.swatch i { display: block; height: 10px; border-radius: 5px; flex: 1; }
+.swatch.neon { background: radial-gradient(120px 50px at 20% 0%, #5b2bb0, #0b0f24 80%); }
+.swatch.neon i { background: rgba(255,255,255,.12); } .swatch.neon i:first-child { background: linear-gradient(90deg,#ff6a3d,#c13cff); }
+.swatch.pastel { background: linear-gradient(90deg, #ffe3f1, #e3ecff 55%, #dcfff2); border: 2px solid #2a2340; }
+.swatch.pastel i { background: #fff; border: 2px solid #2a2340; } .swatch.pastel i:first-child { background: #2a2340; }
+.swatch.holo { background: linear-gradient(120deg, #c9d3e8, #f3f5fa 30%, #d7c9f2 55%, #c4ecf2 80%); }
+.swatch.holo i { background: rgba(255,255,255,.7); } .swatch.holo i:first-child { background: linear-gradient(90deg,#0e1530,#2b3a78); }
+/* The welcome page follows the theme being picked */
+:root[data-theme="pastel"] { --ink:#2a2340; --soft:#5d5378; --quiet:#7b7196; --line:#2a2340; --field:#ffffff; --accent:#ff4fa3; color-scheme: light; }
+:root[data-theme="pastel"] body { background: linear-gradient(135deg, #ffe3f1, #e3ecff 55%, #dcfff2) fixed; }
+:root[data-theme="pastel"] section { border-width: 2px; box-shadow: 0 5px 0 #2a2340; }
+:root[data-theme="pastel"] select, :root[data-theme="pastel"] button { background: #fff; border: 2px solid #2a2340; }
+:root[data-theme="pastel"] .primary { background: #2a2340; color: #fff; box-shadow: 0 4px 0 #ff9ccb; }
+:root[data-theme="holo"] { --ink:#0e1530; --soft:#3b4567; --quiet:#5c6688; --line:rgba(255,255,255,.9); --field:rgba(255,255,255,.55); --accent:#7b2ff7; color-scheme: light; }
+:root[data-theme="holo"] body { background: linear-gradient(120deg, #c9d3e8, #f3f5fa 30%, #d7c9f2 55%, #c4ecf2 80%, #eef1f8) fixed; }
+:root[data-theme="holo"] select, :root[data-theme="holo"] button { background: rgba(255,255,255,.7); }
+:root[data-theme="holo"] .primary { background: linear-gradient(135deg,#0e1530,#2b3a78); border: 0; color: #fff; }
+:root[data-theme="neon"] body { background: radial-gradient(1000px 500px at 10% -10%, #3b1d6e 0%, #0b0f24 60%) fixed, #0b0f24; }
+:root[data-theme="neon"] .primary { background: linear-gradient(135deg,#ff6a3d,#c13cff); border: 0; box-shadow: 0 0 18px rgba(193,60,255,.45); }
+@media (max-width: 520px) { .themes { grid-template-columns: 1fr; } }

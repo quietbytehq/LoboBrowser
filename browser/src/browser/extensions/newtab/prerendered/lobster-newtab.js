@@ -4,11 +4,20 @@
 
 "use strict";
 
-// Clock and date, updated once a minute.
+// Theme comes from the address (?theme=neon|pastel|holo), set by the browser.
+const theme = new URLSearchParams(location.search).get("theme");
+if (["neon", "pastel", "holo"].includes(theme)) document.documentElement.dataset.theme = theme;
+
+// Greeting by time of day, clock and date, updated once a minute.
+const VIBES = ["what's the vibe?", "what are we building?", "where to next?", "let's get it.", "ask me anything."];
+document.getElementById("vibe").textContent = VIBES[new Date().getDate() % VIBES.length];
 const timeEl = document.getElementById("time");
 const dateEl = document.getElementById("date");
+const greetEl = document.getElementById("greeting");
 function tick() {
   const now = new Date();
+  const h = now.getHours();
+  greetEl.textContent = h < 5 ? "Up late?" : h < 12 ? "Good morning," : h < 17 ? "Hey there," : "Good evening,";
   timeEl.textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   dateEl.textContent = now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
 }

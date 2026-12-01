@@ -17,7 +17,7 @@
       <header>
         <img class="logo" src="chrome://branding/content/about-logo.png" alt="" />
         <h1>Welcome to Lobster</h1>
-        <p class="lead">A fast, ad-free browser. Three quick choices and you're ready.</p>
+        <p class="lead">Fast, ad-free, with an AI that works for you. Three quick choices and you're in.</p>
       </header>
 
       <section>
@@ -33,15 +33,22 @@
       </section>
 
       <section>
-        <h2>Look</h2>
-        <div class="choices" role="radiogroup" aria-label="Theme">
-          <button type="button" data-theme="system" role="radio">System</button>
-          <button type="button" data-theme="0" role="radio">Light</button>
-          <button type="button" data-theme="1" role="radio">Dark</button>
+        <h2>Pick your vibe</h2>
+        <div class="themes" role="radiogroup" aria-label="Theme">
+          <button type="button" data-theme="neon" role="radio">
+            <span class="swatch neon"><i></i><i></i><i></i></span>
+            <strong>Neon Night</strong><small>Dark glass, glowing gradients</small>
+          </button>
+          <button type="button" data-theme="pastel" role="radio">
+            <span class="swatch pastel"><i></i><i></i><i></i></span>
+            <strong>Pastel Pop</strong><small>Soft colours, bold outlines</small>
+          </button>
+          <button type="button" data-theme="holo" role="radio">
+            <span class="swatch holo"><i></i><i></i><i></i></span>
+            <strong>Holo Chrome</strong><small>Iridescent Y2K shine</small>
+          </button>
         </div>
-        <p id="theme-note" class="theme-note" hidden>
-          Applies after a restart. <button id="restart" type="button">Restart now</button>
-        </p>
+        <p class="theme-note">Changes right away. Switch any time: right-click the Lobster logo at the top right.</p>
       </section>
 
       <section>

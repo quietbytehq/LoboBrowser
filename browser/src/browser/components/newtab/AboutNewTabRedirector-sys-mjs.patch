@@ -7,7 +7,7 @@ index 33ebe5111a15dcfba5c446efd1292cce4b29af34..4a9716a334d4d26b439371bd73012475
     */
    get defaultURL() {
 +    // Lobster: our own calm, ad-free new tab page.
-+    return "resource://newtab/prerendered/lobster-newtab.html";
++    return "resource://newtab/prerendered/lobster-newtab.html?theme=" + Services.prefs.getStringPref("lobster.theme", "neon");
      if (this.remoteRendererEnabled) {
        return "resource://newtab/data/content/remote-renderer-host.html";
      }

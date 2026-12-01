@@ -461,6 +461,15 @@ async function takePending() {
 // Wiring
 // ---------------------------------------------------------------------------
 
+// Follow the browser's Lobster theme (Neon Night, Pastel Pop, Holo Chrome).
+function syncTheme() {
+  browser.lobster.getTheme().then(t => { document.documentElement.dataset.theme = t; }, () => {});
+}
+syncTheme();
+window.addEventListener("focus", syncTheme);
+document.addEventListener("visibilitychange", syncTheme);
+setInterval(syncTheme, 3000);
+
 document.addEventListener("DOMContentLoaded", () => {
   for (const b of document.querySelectorAll(".choice")) {
     b.addEventListener("click", () => {

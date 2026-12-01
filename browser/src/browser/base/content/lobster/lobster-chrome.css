@@ -69,33 +69,115 @@
 :root[lobster-splash] #urlbar { visibility: hidden !important; }
 
 /* ---------------------------------------------------------------------------
- * Lobster look for the default theme: navy in dark mode, soft blue-grey in light
- * mode, orange focus accents. Follows the system or the choice made on the
- * welcome page (browser.theme.toolbar-theme). Add-on themes are left untouched.
+ * Lobster themes: Neon Night (default), Pastel Pop and Holo Chrome.
+ * Chosen on the welcome page or by right-clicking the Lobster logo; stored in
+ * the lobster.theme pref and applied live as :root[lobster-theme]. Add-on
+ * themes (lwtheme) are left untouched.
  * ------------------------------------------------------------------------- */
-@media (prefers-color-scheme: dark) {
-  :root:not([lwtheme]) {
-    --toolbox-background-color: #0a1428;
-    --toolbox-background-color-inactive: #0d1830;
-    --toolbar-background-color: #13223f;
-    --tab-background-color-selected: #1c2f55;
-    --tab-background-color-hover: #16284a;
-    --toolbar-field-background-color: #0a1428;
-    --toolbar-field-background-color-focus: #0d1a33;
-    --toolbar-field-border-color-focus: #ff6a2b;
-    --panel-background-color: #13223f;
-    --focus-outline-color: #ff6a2b;
-  }
+:root[lobster-theme]:not([lwtheme]) {
+  --tab-border-radius: 12px;
+  --toolbarbutton-border-radius: 10px;
+  --urlbar-border-radius: 20px;
+  --urlbar-inner-border-radius: 18px;
 }
-@media (prefers-color-scheme: light) {
-  :root:not([lwtheme]) {
-    --toolbox-background-color: #e3e9f4;
-    --toolbox-background-color-inactive: #eaeef6;
-    --toolbar-background-color: #f5f7fc;
-    --tab-background-color-selected: #ffffff;
-    --tab-background-color-hover: #eef2f9;
-    --toolbar-field-background-color: #ffffff;
-    --toolbar-field-border-color-focus: #e2531f;
-    --focus-outline-color: #e2531f;
-  }
+:root[lobster-theme]:not([lwtheme]) #nav-bar { background: var(--toolbar-background-color) !important; border-top: 0 !important; box-shadow: none !important; }
+:root[lobster-theme]:not([lwtheme]) .tab-background { margin-block: 5px !important; }
+:root[lobster-theme]:not([lwtheme]) #urlbar-background { border-width: 1px; }
+
+/* Neon Night: dark glass, glowing coral-to-violet accents */
+:root[lobster-theme="neon"]:not([lwtheme]) {
+  color-scheme: dark;
+  --toolbox-background-color: #0b0f24;
+  --toolbox-background-color-inactive: #0d1129;
+  --toolbox-text-color: #c9cff8;
+  --toolbar-background-color: rgba(255, 255, 255, 0.035);
+  --toolbar-text-color: #e6e9ff;
+  --toolbar-color: #e6e9ff;
+  --toolbarbutton-icon-fill: #cfd5ff;
+  --tab-background-color-hover: rgba(255, 255, 255, 0.07);
+  --tab-selected-textcolor: #ffffff;
+  --toolbar-field-background-color: rgba(255, 255, 255, 0.07);
+  --toolbar-field-background-color-focus: rgba(255, 255, 255, 0.11);
+  --toolbar-field-text-color: #e6e9ff;
+  --toolbar-field-text-color-focus: #ffffff;
+  --toolbar-field-border-color: rgba(255, 255, 255, 0.12);
+  --toolbar-field-border-color-focus: #c13cff;
+  --focus-outline-color: #c13cff;
+  --panel-background-color: #13173a;
+}
+:root[lobster-theme="neon"]:not([lwtheme]) #navigator-toolbox {
+  background-image: radial-gradient(900px 220px at 8% -40%, rgba(123, 60, 255, 0.5), transparent 70%),
+                    radial-gradient(700px 200px at 95% -60%, rgba(255, 106, 61, 0.28), transparent 70%) !important;
+}
+:root[lobster-theme="neon"]:not([lwtheme]) .tabbrowser-tab[selected] .tab-background {
+  background: linear-gradient(135deg, #ff6a3d, #c13cff) !important;
+  box-shadow: 0 0 14px rgba(193, 60, 255, 0.45) !important;
+  outline: none !important;
+}
+
+/* Pastel Pop: soft pastels, bold outlines, sticker shadows */
+:root[lobster-theme="pastel"]:not([lwtheme]) {
+  color-scheme: light;
+  --toolbox-background-color: #f4e9ff;
+  --toolbox-background-color-inactive: #f4ecfb;
+  --toolbox-text-color: #2a2340;
+  --toolbar-background-color: transparent;
+  --toolbar-text-color: #2a2340;
+  --toolbar-color: #2a2340;
+  --toolbarbutton-icon-fill: #2a2340;
+  --tab-background-color-hover: rgba(255, 255, 255, 0.6);
+  --tab-selected-textcolor: #ffffff;
+  --toolbar-field-background-color: #ffffff;
+  --toolbar-field-background-color-focus: #ffffff;
+  --toolbar-field-text-color: #2a2340;
+  --toolbar-field-text-color-focus: #2a2340;
+  --toolbar-field-border-color: #2a2340;
+  --toolbar-field-border-color-focus: #ff4fa3;
+  --focus-outline-color: #ff4fa3;
+}
+:root[lobster-theme="pastel"]:not([lwtheme]) #navigator-toolbox {
+  background-image: linear-gradient(90deg, #ffe3f1, #e3ecff 55%, #dcfff2) !important;
+}
+:root[lobster-theme="pastel"]:not([lwtheme]) .tabbrowser-tab[selected] .tab-background {
+  background: #2a2340 !important;
+  box-shadow: 0 3px 0 #ff9ccb !important;
+  outline: none !important;
+}
+:root[lobster-theme="pastel"]:not([lwtheme]) #urlbar-background {
+  border: 2px solid #2a2340 !important;
+  box-shadow: 0 3px 0 #2a2340 !important;
+}
+:root[lobster-theme="pastel"]:not([lwtheme]) #nav-bar toolbarbutton:hover > .toolbarbutton-icon,
+:root[lobster-theme="pastel"]:not([lwtheme]) #nav-bar toolbarbutton:hover > .toolbarbutton-badge-stack {
+  background: #ffffff !important;
+  box-shadow: 0 0 0 2px #2a2340 !important;
+}
+
+/* Holo Chrome: iridescent Y2K silver-lilac, dark accents */
+:root[lobster-theme="holo"]:not([lwtheme]) {
+  color-scheme: light;
+  --toolbox-background-color: #e4e7f3;
+  --toolbox-background-color-inactive: #e8eaf3;
+  --toolbox-text-color: #0e1530;
+  --toolbar-background-color: rgba(255, 255, 255, 0.35);
+  --toolbar-text-color: #0e1530;
+  --toolbar-color: #0e1530;
+  --toolbarbutton-icon-fill: #0e1530;
+  --tab-background-color-hover: rgba(255, 255, 255, 0.55);
+  --tab-selected-textcolor: #ffffff;
+  --toolbar-field-background-color: rgba(255, 255, 255, 0.6);
+  --toolbar-field-background-color-focus: #ffffff;
+  --toolbar-field-text-color: #0e1530;
+  --toolbar-field-text-color-focus: #0e1530;
+  --toolbar-field-border-color: #ffffff;
+  --toolbar-field-border-color-focus: #7b2ff7;
+  --focus-outline-color: #7b2ff7;
+}
+:root[lobster-theme="holo"]:not([lwtheme]) #navigator-toolbox {
+  background-image: linear-gradient(120deg, #c9d3e8, #f3f5fa 30%, #d7c9f2 55%, #c4ecf2 80%, #eef1f8) !important;
+}
+:root[lobster-theme="holo"]:not([lwtheme]) .tabbrowser-tab[selected] .tab-background {
+  background: linear-gradient(135deg, #0e1530, #2b3a78) !important;
+  box-shadow: 0 2px 10px rgba(43, 58, 120, 0.35) !important;
+  outline: none !important;
 }

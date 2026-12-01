@@ -2,12 +2,12 @@
    - License, v. 2.0. If a copy of the MPL was not distributed with this file,
    - You can obtain one at http://mozilla.org/MPL/2.0/. -->
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="neon">
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy"
       content="default-src 'none'; object-src 'none'; script-src resource:; style-src resource:; img-src resource: chrome: data:; form-action https:;" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>New Tab</title>
     <link rel="icon" type="image/png" href="chrome://branding/content/icon32.png" />
@@ -15,28 +15,26 @@
     <script src="resource://newtab/prerendered/lobster-newtab.js" defer></script>
   </head>
   <body>
-    <main>
-      <div class="brand">
-        <img class="mark" src="resource://newtab/prerendered/lobster-mark.svg" alt="" />
-        <div class="clock">
-          <div id="time" class="time">--:--</div>
-          <div id="date" class="date"></div>
-        </div>
-      </div>
+    <main class="card">
+      <div class="hello"><span id="greeting">Hey there,</span> <span class="vibe" id="vibe">what's the vibe?</span></div>
+      <div class="sub"><span id="time">--:--</span> · <span id="date"></span></div>
 
       <form class="search" action="https://www.google.com/search" method="get" role="search">
+        <span class="search-icon" aria-hidden="true">⌕</span>
         <input id="q" name="q" type="search" placeholder="Search Google or type an address"
                autocomplete="off" spellcheck="false" aria-label="Search" />
       </form>
 
       <nav class="shortcuts" aria-label="Shortcuts">
-        <a href="https://www.youtube.com/"><span class="tile">Y</span><span class="label">YouTube</span></a>
-        <a href="https://mail.google.com/"><span class="tile">M</span><span class="label">Gmail</span></a>
-        <a href="https://github.com/"><span class="tile">G</span><span class="label">GitHub</span></a>
-        <a href="https://en.wikipedia.org/"><span class="tile">W</span><span class="label">Wikipedia</span></a>
-        <a href="https://maps.google.com/"><span class="tile">P</span><span class="label">Maps</span></a>
-        <a href="https://drive.google.com/"><span class="tile">D</span><span class="label">Drive</span></a>
+        <a href="https://www.youtube.com/"><span class="tile c1">Y</span><span class="label">YouTube</span></a>
+        <a href="https://mail.google.com/"><span class="tile c2">M</span><span class="label">Gmail</span></a>
+        <a href="https://github.com/"><span class="tile c3">G</span><span class="label">GitHub</span></a>
+        <a href="https://en.wikipedia.org/"><span class="tile c4">W</span><span class="label">Wikipedia</span></a>
+        <a href="https://maps.google.com/"><span class="tile c5">P</span><span class="label">Maps</span></a>
+        <a href="https://drive.google.com/"><span class="tile c6">D</span><span class="label">Drive</span></a>
       </nav>
+
+      <p class="tip">Tip: click the lobster at the top right to ask Lobster AI · right-click it to change the look</p>
     </main>
     <footer>Lobster Browser · no ads, no trackers on this page · <a href="https://github.com/quietbytehq/LoboBrowser">Lobster on GitHub</a></footer>
   </body>

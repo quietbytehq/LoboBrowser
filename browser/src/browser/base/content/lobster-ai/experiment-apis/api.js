@@ -13,6 +13,11 @@ this.lobster = class extends ExtensionAPI {
   getAPI() {
     return {
       lobster: {
+        async getTheme() {
+          const t = Services.prefs.getStringPref("lobster.theme", "neon");
+          return ["neon", "pastel", "holo"].includes(t) ? t : "neon";
+        },
+
         async setAgentState(state) {
           Services.obs.notifyObservers(null, "lobster-ai-state", state);
         },

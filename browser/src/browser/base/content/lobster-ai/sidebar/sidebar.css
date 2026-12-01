@@ -3,34 +3,40 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 :root {
-  --bg: #f5f7fc;
-  --panel: #ffffff;
-  --text: #13223f;
-  --muted: #5b6785;
-  --line: #d6deec;
-  --accent: #e2531f;
+  /* Neon Night (default) */
+  --bg: #0b0f24;
+  --panel: rgba(255, 255, 255, 0.06);
+  --text: #eef0ff;
+  --muted: #9aa3d6;
+  --line: rgba(255, 255, 255, 0.1);
+  --accent: #c13cff;
+  --accent-bg: linear-gradient(135deg, #ff6a3d, #c13cff);
   --accent-text: #ffffff;
-  --user: #e3e9f4;
-  --good: #1f7a4d;
-  --bad: #b3261e;
-  --code: #eef2f9;
+  --user: linear-gradient(135deg, #ff6a3d, #c13cff);
+  --user-text: #ffffff;
+  --good: #5fd39a;
+  --bad: #ff8a80;
+  --code: rgba(0, 0, 0, 0.3);
+  --page-bg: radial-gradient(600px 300px at 0% 0%, rgba(123, 60, 255, 0.35), transparent 70%), #0b0f24;
+  --border-w: 1px;
+  --pop: none;
+  color-scheme: dark;
+}
+:root[data-theme="pastel"] {
+  --bg: #fffdf8; --panel: #ffffff; --text: #2a2340; --muted: #6a5f8a; --line: #2a2340;
+  --accent: #ff4fa3; --accent-bg: #2a2340; --accent-text: #ffffff;
+  --user: #ffb1d6; --user-text: #2a2340; --good: #1f7a4d; --bad: #b3261e; --code: #f3eefc;
+  --page-bg: linear-gradient(160deg, #ffe3f1, #e3ecff 55%, #dcfff2);
+  --border-w: 2px; --pop: 0 3px 0 #2a2340;
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0a1428;
-    --panel: #13223f;
-    --text: #e8edf7;
-    --muted: #9aa8c4;
-    --line: #26385e;
-    --accent: #ff6a2b;
-    --accent-text: #0a1428;
-    --user: #1c2f55;
-    --good: #5fd39a;
-    --bad: #ff8a80;
-    --code: #0d1a33;
-    color-scheme: dark;
-  }
+:root[data-theme="holo"] {
+  --bg: #eef1f8; --panel: rgba(255, 255, 255, 0.6); --text: #0e1530; --muted: #4b5578; --line: rgba(255, 255, 255, 0.95);
+  --accent: #7b2ff7; --accent-bg: linear-gradient(135deg, #0e1530, #2b3a78); --accent-text: #ffffff;
+  --user: linear-gradient(135deg, #00b4d8, #7b2ff7); --user-text: #ffffff; --good: #1f7a4d; --bad: #b3261e; --code: rgba(14, 21, 48, 0.07);
+  --page-bg: linear-gradient(160deg, #c9d3e8, #f3f5fa 35%, #d7c9f2 65%, #c4ecf2);
+  --border-w: 1px; --pop: none;
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }
@@ -38,7 +44,7 @@
 html, body { height: 100%; margin: 0; }
 body {
   display: flex; flex-direction: column;
-  background: var(--bg); color: var(--text);
+  background: var(--page-bg); color: var(--text);
   font: 13px/1.45 system-ui, sans-serif;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -62,13 +68,13 @@ h2 { font-size: 15px; margin: 4px 0 10px; }
 label { display: block; margin: 10px 0; color: var(--muted); }
 label > input, label > select { display: block; width: 100%; margin-top: 4px; }
 input, select, textarea {
-  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px;
+  background: var(--panel); border: var(--border-w) solid var(--line); border-radius: 10px; padding: 6px 8px;
 }
 input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-button { cursor: pointer; border-radius: 6px; padding: 6px 12px; border: 1px solid var(--line); background: var(--panel); }
+button { cursor: pointer; border-radius: 10px; padding: 6px 12px; border: var(--border-w) solid var(--line); background: var(--panel); }
 button:disabled { opacity: .5; cursor: default; }
-button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+button.primary { background: var(--accent-bg); color: var(--accent-text); border-color: transparent; font-weight: 600; box-shadow: var(--pop); }
 button.ghost { background: transparent; }
 button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
@@ -100,8 +106,8 @@ dd { margin: 0; overflow-wrap: anywhere; }
 #log { flex: 1; overflow: auto; padding: 4px 10px 10px; }
 .hello { color: var(--muted); text-align: center; margin-top: 30%; }
 .msg { margin: 8px 0; padding: 8px 10px; border-radius: 10px; overflow-wrap: anywhere; }
-.msg.user { background: var(--user); margin-inline-start: 24px; white-space: pre-wrap; }
-.msg.assistant { background: var(--panel); border: 1px solid var(--line); }
+.msg.user { background: var(--user); color: var(--user-text); margin-inline-start: 24px; white-space: pre-wrap; border-radius: 16px 16px 4px 16px; }
+.msg.assistant { background: var(--panel); border: var(--border-w) solid var(--line); box-shadow: var(--pop); border-radius: 16px 16px 16px 4px; }
 .msg.error { color: var(--bad); border: 1px solid var(--bad); background: transparent; }
 .msg p { margin: 0 0 6px; }
 .msg p:last-child { margin-bottom: 0; }
@@ -123,3 +129,9 @@ form { border-top: 1px solid var(--line); padding: 8px 10px 10px; }
 .ask-row textarea { flex: 1; resize: none; max-height: 140px; }
 .ask-row button { padding: 6px 10px; }
 .check > input { display: inline-block; width: auto; margin: 0; }
+
+/* Theme touches */
+.quick button { border-radius: 999px; }
+.choice { border-radius: 14px; box-shadow: var(--pop); }
+.status { border-radius: 10px; }
+.chip { border-width: var(--border-w); }

@@ -77,3 +77,7 @@ pref("browser.aboutwelcome.enabled", false);
 // --- Lobster update check (AppImage / tarball only; the snap updates itself) ---
 // Once a day, asks GitHub for the newest release and shows a bar if it is newer.
 pref("lobster.update.check", true);
+
+// --- Look: Lobster theme (neon = Neon Night, pastel = Pastel Pop, holo = Holo Chrome) ---
+// Switch on the welcome page or by right-clicking the Lobster logo at the top right.
+pref("lobster.theme", "neon");

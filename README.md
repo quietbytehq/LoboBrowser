@@ -11,18 +11,22 @@
 
 ---
 
-> **Status:** v0.1.0 (core browser) is out as a pre-release on [GitHub Releases](https://github.com/quietbytehq/LoboBrowser/releases). Phase 2, the AI sidebar and DSH, is in progress.
+> **Status:** v0.3.1 is out as a pre-release on [GitHub Releases](https://github.com/quietbytehq/LoboBrowser/releases), on Firefox 153.8.0esr. It has the Lobster AI sidebar and agent, the download resumer and three themes. The privacy gateway and spending caps are next.
 
 ## What it is
 
 Lobster Browser is a Firefox ESR fork with **DSH**, a local AI agent written in Rust, built in.
 
-- **Fast and ad-free** — ad and tracker blocking on by default, telemetry and sponsored content removed.
-- **Your choice of AI** — DeepSeek, Qwen, OpenAI, Claude, Grok, OpenRouter, or local models through Ollama.
-- **Privacy gateway** — personal data (names, emails, phone and ID numbers) is removed *before* a prompt leaves your machine.
-- **Keys you can trust it with** — API keys live in your OS keychain, are locked to their provider's domain, and carry spending caps. The browser itself never holds a key.
-- **Agent with permission levels** — Off, Read-only, Ask every time, or Trusted folders. Off by default.
-- **Works with zero accounts** — search plus a local model needs no sign-in at all.
+- **Fast and ad-free**: ad and tracker blocking on by default, telemetry and sponsored content removed, cookie banners rejected automatically.
+- **Your choice of AI**: DeepSeek, OpenRouter, or local models through Ollama. More providers are planned.
+- **An agent that does things**: Lobster AI reads, clicks, types, searches and downloads in the tabs you share with it, and asks before anything risky.
+- **You choose what it sees**: one switch for agent access, and only the tabs you share. It never types passwords or card numbers.
+- **Keys you can trust it with**: API keys live in your OS keychain and are locked to their provider's address. The browser itself never holds a key.
+- **Downloads that finish**: broken downloads resume automatically, even after a restart.
+- **Three themes**: Neon Night, Pastel Pop and Holo Chrome.
+- **Works with zero accounts**: search plus a local model needs no sign-in at all.
+
+Planned: a privacy gateway that removes personal data before a prompt leaves your machine, and per-key spending caps.
 
 ## Default search
 

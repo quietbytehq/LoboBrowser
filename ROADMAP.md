@@ -35,13 +35,24 @@ Each phase ends in a tagged GitHub release. Estimates are rough, part-time.
 - [x] Native messaging link between browser and DSH
 - [x] Model router: DeepSeek and OpenRouter, plus Ollama for local models
 - [x] Key vault: OS keychain, keys locked to provider domains, masked in the UI, never logged
-- [ ] Setup wizard: mode, provider and key, summary
-- [ ] AI sidebar: ask about the page, summarise, explain a selection
-- [ ] Throbber states: thinking, done, error
+- [x] Setup wizard: mode, provider and key, summary
+- [x] AI sidebar: ask about the page, summarise, explain a selection
+- [x] Throbber states: thinking, done, error
 
-**Gate:** a new user installs, runs the wizard, adds a key and summarises any page; no key appears in any file, log or web page.
+**Gate:** a new user installs, runs the wizard, adds a key and summarises any page; no key appears in any file, log or web page. *Passed: v0.2.0.*
 
-## Phase 3 — Privacy and limits (v0.3, 3–4 weeks)
+## Done early, in v0.3
+
+- [x] Web agent: read, click, type, scroll, search, collect links and download, in tabs the user shares
+- [x] Tab access switch and per-tab sharing, with a dot on shared tabs
+- [x] Approval before submitting, buying, sending, logging in or downloading; never types into password or card fields
+- [x] Stop button; at most 25 steps per task
+- [x] Download resumer with back-off, also after a restart
+- [x] Themes: Neon Night, Pastel Pop, Holo Chrome; new new-tab page
+- [x] Cookie-banner rejection, HTTPS-only, strict tracking and fingerprinting protection
+- [x] Firefox 153.8.0esr
+
+## Phase 3 — Privacy and limits (v0.4, 3–4 weeks)
 
 - [ ] Privacy gateway Lite (patterns) and Standard (small detection model in Rust)
 - [ ] Optional Full mode via a Presidio add-on
@@ -54,8 +65,9 @@ Each phase ends in a tagged GitHub release. Estimates are rough, part-time.
 
 ## Phase 4 — Agent (v0.6, 5–8 weeks)
 
-- [ ] Web agent: read, fill and click, with approval before each submit or send
+- [x] Web agent: read, fill and click, with approval before each submit or send (v0.3)
 - [ ] Background task tabs; compare answers from several models
+- [ ] MCP support in DSH, starting with the REA reverse-engineering tools
 - [ ] Machine access levels: Off, Read-only, Ask every time, Trusted folders
 - [ ] Sandboxed commands (bubblewrap), stop button, full action log
 - [ ] Throbber states: acting, waiting for approval
@@ -75,4 +87,4 @@ Each phase ends in a tagged GitHub release. Estimates are rough, part-time.
 
 ## After 1.0
 
-Native ad blocking with adblock-rust, cookie-banner blocking, workspaces and vertical tabs, offline page saving.
+Native ad blocking with adblock-rust, a multi-connection download engine, workspaces and vertical tabs, offline page saving.

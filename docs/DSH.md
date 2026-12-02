@@ -9,7 +9,7 @@ DSH is the AI service of Lobster Browser, written in Rust (`dsh/`). Lobster AI i
 3. When the sidebar first needs DSH, the browser starts it. DSH exits when the sidebar is closed or has been idle for 5 minutes.
 4. Messages are JSON with a 4-byte length prefix (see `dsh/crates/protocol`).
 
-## Providers (v0.2)
+## Providers
 
 | Provider | Runs | Key |
 | --- | --- | --- |
@@ -29,6 +29,34 @@ All three use the OpenAI-compatible chat API, so one streaming client covers the
 ## Page content
 
 Page text is sent only when the user asks about a page ("Include this page" is on by default and can be unticked). It is wrapped in `<page>` tags and the model is told to treat it as data, not instructions. At most 30,000 characters of a page are sent. Personal-data removal arrives with the privacy gateway in Phase 3.
+
+## Agent mode (v0.3)
+
+In Agent mode the sidebar sends DSH an `agent` request with the conversation so far and a list of tools (OpenAI-style function definitions). DSH adds its own system prompt, streams the model's answer back as `delta` messages, and returns any tool calls as a `tool_calls` message before `done`. The sidebar runs the tools in the browser, adds the results to the conversation and sends the next `agent` request.
+
+- **DSH's prompt is fixed.** System messages from the browser are dropped, so neither a web page nor the add-on can replace DSH's rules. Tool output is marked as untrusted data, and the model is told never to type passwords and to say what it will do before a risky step.
+- **History is bounded.** DSH keeps the last 40 messages and never starts the history on a tool result. At most 32 tool calls are accepted per step.
+- **Tools run in the browser, not in DSH.** DSH never touches pages, files or the network on the agent's behalf; it only talks to the model provider.
+
+### Tools
+
+| Tool | What it does |
+| --- | --- |
+| `list_tabs` | Lists the tabs shared with Lobster AI |
+| `read_page` | Reads a shared tab's text and numbers up to 150 links, buttons and fields |
+| `click`, `type_text`, `scroll` | Act on a numbered element in a shared tab |
+| `open_url`, `navigate` | Open a new tab (shared automatically) or go to an address in a shared tab |
+| `web_search` | Searches DuckDuckGo |
+| `get_links` | Collects links, images and PDFs from a shared tab |
+| `download` | Saves a file to the Downloads folder |
+| `wait` | Waits for a page to finish loading |
+
+### Safety rules in the browser
+
+- Nothing happens unless the **Tab access** switch is on, and only in tabs the user has shared (sidebar list, or right-click a tab).
+- Submitting forms, buttons with words like *buy, pay, send, post, delete, log in, subscribe*, and every download need the user's **Allow** first. *Ask before every action* makes every step need it.
+- Password and payment fields are marked as protected; `type_text` refuses them.
+- A task stops after 25 steps; each tool result is cut to 8,000 characters. The stop button ends a task at once.
 
 ## Running DSH by hand
 

@@ -11,7 +11,7 @@
 
 ---
 
-> **Status:** v0.3.1 is out as a pre-release on [GitHub Releases](https://github.com/quietbytehq/LoboBrowser/releases), on Firefox 153.8.0esr. It has the Lobster AI sidebar and agent, the download resumer and three themes. The privacy gateway and spending caps are next.
+> **Status:** v0.3.1 is out as a pre-release on [GitHub Releases](https://github.com/quietbytehq/LoboBrowser/releases), on Firefox 153.8.0esr. It has the Lobster AI sidebar and agent, the download resumer and three themes. Version 0.4 adds the privacy gateway and daily limits.
 
 ## What it is
 
@@ -26,7 +26,8 @@ Lobster Browser is a Firefox ESR fork with **DSH**, a local AI agent written in 
 - **Three themes**: Neon Night, Pastel Pop and Holo Chrome.
 - **Works with zero accounts**: search plus a local model needs no sign-in at all.
 
-Planned: a privacy gateway that removes personal data before a prompt leaves your machine, and per-key spending caps.
+- **Privacy gateway** (0.4): emails, phone, ID and card numbers, IBANs, IP addresses, keys and your own private words are replaced with placeholders before a prompt goes to a cloud provider, and put back in the answer on your computer.
+- **Daily limits** (0.4): a token limit per provider with a warning at 80% and a hard stop, and a usage panel.
 
 ## Default search
 

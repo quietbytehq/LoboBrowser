@@ -319,20 +319,84 @@ pub fn pick_model(p: &Provider, asked: &str, key: Option<&str>) -> Result<String
         .ok_or_else(|| "No model is available. Pull one with `ollama pull gemma3`.".to_string())
 }
 
+/// Token use of one request, filled in while it streams. Providers report
+/// exact counts at the end of the stream when asked (`include_usage`); when
+/// they don't, `estimated` is used.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Meter {
+    pub prompt_tokens: u64,
+    pub completion_tokens: u64,
+    /// The provider reported the counts.
+    pub reported: bool,
+    /// Characters received so far (answer text and tool-call arguments).
+    pub out_chars: usize,
+}
+
+impl Meter {
+    /// Tokens used: reported if available, else estimated from `prompt_chars`.
+    pub fn tokens(&self, prompt_chars: usize) -> (u64, u64) {
+        if self.reported {
+            (self.prompt_tokens, self.completion_tokens)
+        } else {
+            ((prompt_chars as u64).div_ceil(4), (self.out_chars as u64).div_ceil(4))
+        }
+    }
+}
+
+/// Characters in a message list, for estimates and limit checks.
+pub fn prompt_chars(messages: &[Value]) -> usize {
+    messages.iter().map(|m| m.to_string().len()).sum()
+}
+
+fn request_body(p: &Provider, model: &str, messages: Vec<Value>, max_tokens: Option<u64>) -> Value {
+    let mut body = json!({"model": model, "messages": messages, "stream": true});
+    if p.location == Location::Cloud {
+        // Ask for exact token counts in the last streamed chunk.
+        body["stream_options"] = json!({"include_usage": true});
+    }
+    if let Some(m) = max_tokens {
+        body["max_tokens"] = json!(m.max(1));
+    }
+    body
+}
+
+fn read_usage(v: &Value, meter: &mut Meter) {
+    if let Some(u) = v.get("usage").filter(|u| u.is_object()) {
+        let p = u.get("prompt_tokens").and_then(Value::as_u64);
+        let c = u.get("completion_tokens").and_then(Value::as_u64);
+        if let (Some(p), Some(c)) = (p, c) {
+            meter.prompt_tokens = p;
+            meter.completion_tokens = c;
+            meter.reported = true;
+        }
+    }
+}
+
+/// Stop when the answer would pass the remaining daily budget.
+fn over_budget(meter: &Meter, budget: Option<u64>) -> bool {
+    budget.is_some_and(|b| (meter.out_chars as u64).div_ceil(4) > b)
+}
+
+const BUDGET_STOP: &str = "Stopped: this answer reached your daily limit for this provider. Raise the limit in Privacy & limits, or wait until tomorrow.";
+
 /// Stream a chat answer, calling `on_delta` for each piece of text.
 /// Returns `Ok(true)` if it stopped because `cancel` was set.
+/// `budget` is the number of answer tokens left under the daily limit (None: no limit).
+#[allow(clippy::too_many_arguments)]
 pub fn stream_chat(
     p: &Provider,
     key: Option<&str>,
     model: &str,
     messages: Vec<Value>,
+    budget: Option<u64>,
+    meter: &mut Meter,
     cancel: &AtomicBool,
     mut on_delta: impl FnMut(&str),
 ) -> Result<bool, String> {
     if p.needs_key && key.is_none() {
         return Err(format!("Add a {} key first.", p.name));
     }
-    let body = json!({"model": model, "messages": messages, "stream": true});
+    let body = request_body(p, model, messages, budget.filter(|b| *b < 8000));
     let resp = request(p, "POST", "/chat/completions", key, Duration::from_secs(180))?
         .send_json(body)
         .map_err(|e| explain_error(p, e, key))?;
@@ -356,13 +420,18 @@ pub fn stream_chat(
                 None => msg,
             });
         }
+        read_usage(&v, meter);
         if let Some(text) = v.pointer("/choices/0/delta/content").and_then(Value::as_str) {
             if !text.is_empty() {
                 total += text.len();
+                meter.out_chars += text.chars().count();
                 if total > MAX_ANSWER_BYTES {
                     return Err("The answer was too long and was cut off.".to_string());
                 }
                 on_delta(text);
+                if over_budget(meter, budget) {
+                    return Err(BUDGET_STOP.to_string());
+                }
             }
         }
     }
@@ -371,19 +440,22 @@ pub fn stream_chat(
 
 /// Stream one agent step. Text goes to `on_delta`; tool calls are collected and
 /// returned. Returns `(cancelled, tool_calls)`.
+#[allow(clippy::too_many_arguments)]
 pub fn stream_agent(
     p: &Provider,
     key: Option<&str>,
     model: &str,
     messages: Vec<Value>,
     tools: &[Value],
+    budget: Option<u64>,
+    meter: &mut Meter,
     cancel: &AtomicBool,
     mut on_delta: impl FnMut(&str),
 ) -> Result<(bool, Vec<ToolCall>), String> {
     if p.needs_key && key.is_none() {
         return Err(format!("Add a {} key first.", p.name));
     }
-    let mut body = json!({"model": model, "messages": messages, "stream": true});
+    let mut body = request_body(p, model, messages, budget.filter(|b| *b < 8000));
     if !tools.is_empty() {
         body["tools"] = Value::Array(tools.to_vec());
         body["tool_choice"] = json!("auto");
@@ -413,10 +485,12 @@ pub fn stream_agent(
                 None => msg,
             });
         }
+        read_usage(&v, meter);
         let Some(delta) = v.pointer("/choices/0/delta") else { continue };
         if let Some(text) = delta.get("content").and_then(Value::as_str) {
             if !text.is_empty() {
                 total += text.len();
+                meter.out_chars += text.chars().count();
                 if total > MAX_ANSWER_BYTES {
                     return Err("The answer was too long and was cut off.".to_string());
                 }
@@ -442,11 +516,15 @@ pub fn stream_agent(
                 if let Some(args) = part.pointer("/function/arguments").and_then(Value::as_str) {
                     slot.2.push_str(args);
                     total += args.len();
+                    meter.out_chars += args.chars().count();
                     if total > MAX_ANSWER_BYTES {
                         return Err("The answer was too long and was cut off.".to_string());
                     }
                 }
             }
+        }
+        if over_budget(meter, budget) {
+            return Err(BUDGET_STOP.to_string());
         }
     }
     let calls = calls
@@ -526,6 +604,26 @@ mod tests {
         assert_eq!(m[0]["role"], "system");
         assert!(m[0]["content"].as_str().unwrap().contains("untrusted"));
         assert_eq!(m[1]["role"], "user");
+    }
+
+    #[test]
+    fn usage_is_read_and_estimated() {
+        let mut m = Meter { out_chars: 40, ..Default::default() };
+        assert_eq!(m.tokens(400), (100, 10));
+        read_usage(&json!({"choices": [], "usage": {"prompt_tokens": 7, "completion_tokens": 3}}), &mut m);
+        assert_eq!(m.tokens(400), (7, 3));
+        assert!(over_budget(&m, Some(5)));
+        assert!(!over_budget(&m, None));
+    }
+
+    #[test]
+    fn cloud_requests_ask_for_usage_and_respect_budget() {
+        let cloud = find("deepseek").unwrap();
+        let b = request_body(cloud, "m", vec![], Some(300));
+        assert_eq!(b["stream_options"]["include_usage"], true);
+        assert_eq!(b["max_tokens"], 300);
+        let local = request_body(find("ollama").unwrap(), "m", vec![], None);
+        assert!(local.get("stream_options").is_none() && local.get("max_tokens").is_none());
     }
 
     #[test]

@@ -31,6 +31,6 @@ No key leaks were found in testing. A fake API key entered in the setup wizard w
 
 ## Known limits (planned)
 
-- **Personal data is not removed before a prompt leaves the computer.** The privacy gateway arrives in v0.3, and the sidebar says so.
+- **Personal data is not removed before a prompt leaves the computer.** *Fixed in v0.4:* the privacy gateway (Lite) removes structured personal data and the user's private words before a cloud request; see [DSH.md](DSH.md#privacy-gateway-v04).
 - **Windows and macOS** register native hosts differently. The caller check there will come with the Windows installer (Phase 5).
-- **No per-key spending caps yet.** They are planned for v0.3. Until then, set a spending limit in your provider's dashboard.
+- **No per-key spending caps yet.** *Fixed in v0.4:* daily token limits per provider with a hard stop; see [DSH.md](DSH.md#daily-limits-v04). A spending limit in the provider's dashboard is still a good second guard.

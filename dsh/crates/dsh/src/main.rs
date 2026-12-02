@@ -11,7 +11,12 @@
 //!   dsh uninstall-host remove that registration
 //!   dsh --version
 
-use dsh_protocol::{read_message, write_message, ProviderStatus, Request, Response, Settings};
+#![allow(clippy::manual_is_multiple_of)]
+
+use dsh_gateway::{clean_terms, estimate_tokens, DailyCap, Scrubber, UsageBook};
+use dsh_protocol::{
+    read_message, write_message, Page, PrivacyLevel, ProviderStatus, Request, Response, Settings, Task, ToolCall, Turn, UsageNote,
+};
 use dsh_router as router;
 use dsh_vault::{Vault, Zeroizing};
 use zeroize::Zeroize;
@@ -73,19 +78,82 @@ fn load_settings() -> Settings {
         .unwrap_or_default()
 }
 
-fn save_settings(s: &Settings) -> io::Result<()> {
+/// Write a file in DSH's folder atomically; folder 0700, file 0600.
+fn write_private(name: &str, body: &[u8]) -> io::Result<()> {
     let dir = config_dir().ok_or_else(|| io::Error::other("no home folder"))?;
     std::fs::create_dir_all(&dir)?;
-    let tmp = dir.join("settings.json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(s)?)?;
+    let tmp = dir.join(format!("{name}.tmp"));
+    std::fs::write(&tmp, body)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        // Only this user may read DSH's folder and settings.
+        // Only this user may read DSH's folder and files.
         let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
         let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
     }
-    std::fs::rename(tmp, dir.join("settings.json"))
+    std::fs::rename(tmp, dir.join(name))
+}
+
+fn save_settings(s: &Settings) -> io::Result<()> {
+    write_private("settings.json", &serde_json::to_vec_pretty(s)?)
+}
+
+/// Token use per day and provider (`usage.json`). Never holds prompts or answers.
+fn load_usage() -> UsageBook {
+    config_dir()
+        .and_then(|d| std::fs::read(d.join("usage.json")).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+fn save_usage(b: &UsageBook) -> io::Result<()> {
+    write_private("usage.json", &serde_json::to_vec(b)?)
+}
+
+/// Today's date in local time, `YYYY-MM-DD`; daily limits reset at local midnight.
+fn today() -> String {
+    #[cfg(unix)]
+    {
+        // SAFETY: localtime_r writes into the zeroed struct we own.
+        unsafe {
+            let t = libc::time(std::ptr::null_mut());
+            let mut tm: libc::tm = std::mem::zeroed();
+            if !libc::localtime_r(&t, &mut tm).is_null() {
+                return format!("{:04}-{:02}-{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+            }
+        }
+    }
+    utc_date()
+}
+
+fn utc_date() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    // Days since 1970-01-01 to a civil date (Howard Hinnant's algorithm).
+    let z = secs.div_euclid(86_400) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+fn thousands(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
 }
 
 // ---------- request handling ----------
@@ -93,6 +161,166 @@ fn save_settings(s: &Settings) -> io::Result<()> {
 struct State {
     vault: Vault,
     running: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    /// Serialises reads and writes of usage.json.
+    usage: Mutex<()>,
+}
+
+/// What a model request is for.
+enum Job {
+    Ask { task: Task, prompt: String, page: Option<Page>, history: Vec<Turn> },
+    Agent { messages: Vec<serde_json::Value>, tools: Vec<serde_json::Value> },
+}
+
+/// Run one model request: privacy gateway, daily limit, streaming, putting
+/// originals back, and recording token use. Returns `(cancelled, tool calls, usage)`.
+fn run_job(
+    state: &State,
+    out: &Out,
+    id: &str,
+    provider: &str,
+    model: &str,
+    job: Job,
+    cancel: &AtomicBool,
+) -> Result<(bool, Vec<ToolCall>, Option<UsageNote>), String> {
+    let p = router::find(provider).ok_or_else(|| format!("unknown provider {provider}"))?;
+    let key = key_for(state, p)?;
+    let key = key.as_ref().map(|k| k.as_str());
+    let model = router::pick_model(p, model, key)?;
+    let settings = load_settings();
+    #[allow(unused_mut)]
+    let mut cloud = p.location == router::Location::Cloud;
+    // Debug builds only: treat the local provider as a cloud one, so tests can
+    // check the gateway and limits against a fake server on 127.0.0.1.
+    #[cfg(debug_assertions)]
+    if std::env::var("DSH_TEST_LOCAL_AS_CLOUD").as_deref() == Ok("1") {
+        cloud = true;
+    }
+
+    let (mut messages, tools) = match job {
+        Job::Ask { task, prompt, page, history } => (router::build_messages(task, &prompt, page.as_ref(), &history), None),
+        Job::Agent { messages, tools } => (router::build_agent_messages(&messages), Some(tools)),
+    };
+
+    // Privacy gateway: only for cloud providers; DSH's own system prompt (first) is left alone.
+    let mut restorer = None;
+    if cloud && settings.privacy == PrivacyLevel::Lite {
+        let mut scrubber = Scrubber::new(&settings.private_terms);
+        for m in messages.iter_mut().skip(1) {
+            scrubber.scrub_json(m);
+        }
+        let removed = scrubber.removed();
+        if !removed.is_empty() {
+            send(out, &Response::Privacy { id: id.to_string(), removed });
+        }
+        restorer = Some(scrubber.restorer());
+    }
+
+    // Daily limit: refuse before sending if the prompt alone would pass it.
+    let chars = router::prompt_chars(&messages) + tools.as_deref().map(router::prompt_chars).unwrap_or(0);
+    let est_in = estimate_tokens(chars);
+    let day = today();
+    let limit = if cloud { settings.daily_caps.get(p.id).copied().unwrap_or(0) } else { 0 };
+    #[cfg(debug_assertions)]
+    let limit = std::env::var("DSH_TEST_CAP").ok().and_then(|v| v.parse().ok()).unwrap_or(limit);
+    let used = if cloud {
+        let _g = state.usage.lock().unwrap_or_else(|e| e.into_inner());
+        load_usage().spent(&day, p.id).tokens()
+    } else {
+        0
+    };
+    let cap = DailyCap { limit_tokens: limit, used_tokens: used };
+    if !cap.allows(est_in) {
+        return Err(format!(
+            "Daily limit reached for {}: {} of {} tokens used today. Raise it in Privacy & limits (🛡), or wait until tomorrow.",
+            p.name,
+            thousands(used),
+            thousands(limit)
+        ));
+    }
+    let budget = cap.remaining().map(|r| r.saturating_sub(est_in));
+
+    let mut meter = router::Meter::default();
+    let result = {
+        let mut on_delta = |text: &str| {
+            let text = match restorer.as_mut() {
+                Some(r) => r.push(text),
+                None => text.to_string(),
+            };
+            if !text.is_empty() {
+                send(out, &Response::Delta { id: id.to_string(), text });
+            }
+        };
+        match &tools {
+            None => router::stream_chat(p, key, &model, messages, budget, &mut meter, cancel, &mut on_delta).map(|c| (c, Vec::new())),
+            Some(tools) => router::stream_agent(p, key, &model, messages, tools, budget, &mut meter, cancel, &mut on_delta),
+        }
+    };
+    if let Some(r) = restorer.as_mut() {
+        let rest = r.finish();
+        if !rest.is_empty() {
+            send(out, &Response::Delta { id: id.to_string(), text: rest });
+        }
+    }
+
+    // Record what was spent, even when the answer failed part-way.
+    let mut note = None;
+    if cloud && (result.is_ok() || meter.reported || meter.out_chars > 0) {
+        let (pt, ct) = meter.tokens(chars);
+        let _g = state.usage.lock().unwrap_or_else(|e| e.into_inner());
+        let mut book = load_usage();
+        book.add(&day, p.id, pt, ct);
+        let _ = save_usage(&book);
+        note = Some(UsageNote {
+            provider: p.id.to_string(),
+            tokens: pt + ct,
+            today: book.spent(&day, p.id).tokens(),
+            limit,
+        });
+    }
+
+    let (cancelled, calls) = result?;
+    let calls = calls
+        .into_iter()
+        .map(|mut c| {
+            if let Some(r) = restorer.as_ref() {
+                c.arguments = r.restore_all(&c.arguments);
+            }
+            c
+        })
+        .collect();
+    Ok((cancelled, calls, note))
+}
+
+/// Start a model request on its own thread, within the limit of running requests.
+fn start_job(state: &Arc<State>, out: &Out, id: String, provider: String, model: String, job: Job) {
+    if id.is_empty() || id.len() > 64 {
+        send(out, &error(None, "invalid request id"));
+        return;
+    }
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut running = state.running.lock().unwrap();
+        if running.len() >= MAX_RUNNING_ASKS {
+            drop(running);
+            send(out, &error(Some(id), "Lobster AI is already busy. Wait for it to finish, or stop it."));
+            return;
+        }
+        running.insert(id.clone(), cancel.clone());
+    }
+    let (state, out) = (state.clone(), out.clone());
+    thread::spawn(move || {
+        let result = run_job(&state, &out, &id, &provider, &model, job, &cancel);
+        state.running.lock().unwrap().remove(&id);
+        match result {
+            Ok((cancelled, calls, usage)) => {
+                if !calls.is_empty() && !cancelled {
+                    send(&out, &Response::ToolCalls { id: id.clone(), calls });
+                }
+                send(&out, &Response::Done { id, cancelled, usage });
+            }
+            Err(m) => send(&out, &error(Some(id), m)),
+        }
+    });
 }
 
 fn key_for(state: &State, p: &router::Provider) -> Result<Option<Zeroizing<String>>, String> {
@@ -182,10 +410,15 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
                 send(&out, &reply);
             });
         }
-        Request::SaveSettings { settings } => {
-            let reply = if router::find(&settings.provider).is_none() {
-                error(None, format!("unknown provider {}", settings.provider))
+        Request::SaveSettings { settings: asked } => {
+            let reply = if router::find(&asked.provider).is_none() {
+                error(None, format!("unknown provider {}", asked.provider))
             } else {
+                // Privacy and limits are kept; they have their own requests.
+                let mut settings = load_settings();
+                settings.setup_done = asked.setup_done;
+                settings.provider = asked.provider;
+                settings.model = asked.model;
                 match save_settings(&settings) {
                     Ok(()) => Response::Settings { settings },
                     Err(e) => error(None, format!("could not save settings: {e}")),
@@ -193,78 +426,52 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
             };
             send(out, &reply);
         }
+        Request::SetPrivacy { level, terms } => {
+            let mut settings = load_settings();
+            settings.privacy = level;
+            settings.private_terms = clean_terms(&terms);
+            let reply = match save_settings(&settings) {
+                Ok(()) => Response::Settings { settings },
+                Err(e) => error(None, format!("could not save settings: {e}")),
+            };
+            send(out, &reply);
+        }
+        Request::SetCap { provider, daily_tokens } => {
+            let reply = match router::find(&provider) {
+                Some(p) if p.location == router::Location::Cloud => {
+                    let mut settings = load_settings();
+                    if daily_tokens == 0 {
+                        settings.daily_caps.remove(p.id);
+                    } else {
+                        settings.daily_caps.insert(p.id.to_string(), daily_tokens);
+                    }
+                    match save_settings(&settings) {
+                        Ok(()) => Response::Settings { settings },
+                        Err(e) => error(None, format!("could not save settings: {e}")),
+                    }
+                }
+                Some(_) => error(None, "Models on this computer are free and have no limit"),
+                None => error(None, format!("unknown provider {provider}")),
+            };
+            send(out, &reply);
+        }
+        Request::GetUsage => {
+            let book = {
+                let _g = state.usage.lock().unwrap_or_else(|e| e.into_inner());
+                load_usage()
+            };
+            send(out, &Response::Usage { today: today(), days: book.days, caps: load_settings().daily_caps });
+        }
+        Request::PrivacyPreview { text } => {
+            let mut scrubber = Scrubber::new(&load_settings().private_terms);
+            let text = scrubber.scrub(&text);
+            send(out, &Response::PrivacyPreview { text, removed: scrubber.removed() });
+        }
         Request::Ask { id, provider, model, task, prompt, page, history } => {
-            if id.is_empty() || id.len() > 64 {
-                send(out, &error(None, "invalid request id"));
-                return;
-            }
-            let cancel = Arc::new(AtomicBool::new(false));
-            {
-                let mut running = state.running.lock().unwrap();
-                if running.len() >= MAX_RUNNING_ASKS {
-                    drop(running);
-                    send(out, &error(Some(id), "Lobster AI is already answering. Wait for it to finish, or stop it."));
-                    return;
-                }
-                running.insert(id.clone(), cancel.clone());
-            }
-            let (state, out) = (state.clone(), out.clone());
-            thread::spawn(move || {
-                let result = (|| {
-                    let p = router::find(&provider).ok_or_else(|| format!("unknown provider {provider}"))?;
-                    let key = key_for(&state, p)?;
-                    let key = key.as_ref().map(|k| k.as_str());
-                    let model = router::pick_model(p, &model, key)?;
-                    let messages = router::build_messages(task, &prompt, page.as_ref(), &history);
-                    router::stream_chat(p, key, &model, messages, &cancel, |text| {
-                        send(&out, &Response::Delta { id: id.clone(), text: text.to_string() });
-                    })
-                })();
-                state.running.lock().unwrap().remove(&id);
-                match result {
-                    Ok(cancelled) => send(&out, &Response::Done { id, cancelled }),
-                    Err(m) => send(&out, &error(Some(id), m)),
-                }
-            });
+            start_job(state, out, id, provider, model, Job::Ask { task, prompt, page, history });
         }
         Request::Agent { id, provider, model, messages, tools } => {
-            if id.is_empty() || id.len() > 64 {
-                send(out, &error(None, "invalid request id"));
-                return;
-            }
-            let cancel = Arc::new(AtomicBool::new(false));
-            {
-                let mut running = state.running.lock().unwrap();
-                if running.len() >= MAX_RUNNING_ASKS {
-                    drop(running);
-                    send(out, &error(Some(id), "Lobster AI is already busy. Wait for it to finish, or stop it."));
-                    return;
-                }
-                running.insert(id.clone(), cancel.clone());
-            }
-            let (state, out) = (state.clone(), out.clone());
-            thread::spawn(move || {
-                let result = (|| {
-                    let p = router::find(&provider).ok_or_else(|| format!("unknown provider {provider}"))?;
-                    let key = key_for(&state, p)?;
-                    let key = key.as_ref().map(|k| k.as_str());
-                    let model = router::pick_model(p, &model, key)?;
-                    let messages = router::build_agent_messages(&messages);
-                    router::stream_agent(p, key, &model, messages, &tools, &cancel, |text| {
-                        send(&out, &Response::Delta { id: id.clone(), text: text.to_string() });
-                    })
-                })();
-                state.running.lock().unwrap().remove(&id);
-                match result {
-                    Ok((cancelled, calls)) => {
-                        if !calls.is_empty() && !cancelled {
-                            send(&out, &Response::ToolCalls { id: id.clone(), calls });
-                        }
-                        send(&out, &Response::Done { id, cancelled });
-                    }
-                    Err(m) => send(&out, &error(Some(id), m)),
-                }
-            });
+            start_job(state, out, id, provider, model, Job::Agent { messages, tools });
         }
         Request::Cancel { id } => {
             if let Some(flag) = state.running.lock().unwrap().get(&id) {
@@ -317,7 +524,7 @@ fn serve() -> io::Result<()> {
     } else {
         Vault::system()
     };
-    let state = Arc::new(State { vault, running: Mutex::new(HashMap::new()) });
+    let state = Arc::new(State { vault, running: Mutex::new(HashMap::new()), usage: Mutex::new(()) });
     let out: Out = Arc::new(Mutex::new(io::stdout()));
     let stdin = io::stdin();
     let mut input = stdin.lock();
@@ -390,5 +597,20 @@ fn main() {
     if let Err(e) = result {
         let _ = writeln!(io::stderr(), "dsh: {e}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates_and_numbers() {
+        let d = utc_date();
+        assert_eq!(d.len(), 10);
+        assert!(d.starts_with("20"));
+        assert_eq!(today().len(), 10);
+        assert_eq!(thousands(1234567), "1,234,567");
+        assert_eq!(thousands(12), "12");
     }
 }

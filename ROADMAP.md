@@ -54,10 +54,11 @@ Each phase ends in a tagged GitHub release. Estimates are rough, part-time.
 
 ## Phase 3 — Privacy and limits (v0.4, 3–4 weeks)
 
-- [ ] Privacy gateway Lite (patterns) and Standard (small detection model in Rust)
+- [x] Privacy gateway Lite (patterns), with the user's own private words; originals put back into answers and agent actions
+- [ ] Privacy gateway Standard (small detection model in Rust) for names and addresses in running text
 - [ ] Optional Full mode via a Presidio add-on
-- [ ] Preview of what was removed before sending
-- [ ] Per-key daily caps with alert and hard stop; usage panel
+- [x] What was removed is shown with each message; a "Try it" preview in Privacy & limits
+- [x] Per-provider daily token caps with an 80% warning and a hard stop; usage panel (last 7 days)
 - [ ] Audit log; optional master PIN; encrypted key export
 - [ ] More providers: Qwen, OpenAI, Claude, Grok
 

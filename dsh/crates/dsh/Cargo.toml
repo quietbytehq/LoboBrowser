@@ -14,3 +14,6 @@ dsh-gateway = { path = "../gateway" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 zeroize = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

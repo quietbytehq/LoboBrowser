@@ -8,6 +8,7 @@
 //! only key-related data that leaves DSH is a masked hint such as `sk-…a9F2`.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 
 /// Largest message DSH accepts from the browser (1 MiB).
@@ -47,6 +48,20 @@ pub struct Page {
     pub selection: String,
 }
 
+/// How much personal data DSH removes before a prompt goes to a cloud
+/// provider. Local models (Ollama) never get scrubbed: nothing leaves the PC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PrivacyLevel {
+    /// Send prompts as they are.
+    Off,
+    /// Pattern-based removal: emails, phone numbers, ID and card numbers,
+    /// IBANs, IP addresses, keys and tokens, titled names, and the user's own
+    /// private words.
+    #[default]
+    Lite,
+}
+
 /// User settings kept by DSH (never contains keys).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
@@ -59,6 +74,15 @@ pub struct Settings {
     /// Model used by default; empty means the provider's default.
     #[serde(default)]
     pub model: String,
+    /// Personal-data removal for cloud providers.
+    #[serde(default)]
+    pub privacy: PrivacyLevel,
+    /// Words the user always wants removed (their name, address, employer…).
+    #[serde(default)]
+    pub private_terms: Vec<String>,
+    /// Daily token limit per provider id; missing or 0 means no limit.
+    #[serde(default)]
+    pub daily_caps: BTreeMap<String, u64>,
 }
 
 fn default_provider() -> String {
@@ -71,6 +95,9 @@ impl Default for Settings {
             setup_done: false,
             provider: default_provider(),
             model: String::new(),
+            privacy: PrivacyLevel::default(),
+            private_terms: Vec::new(),
+            daily_caps: BTreeMap::new(),
         }
     }
 }
@@ -91,8 +118,21 @@ pub enum Request {
     TestProvider { provider: String },
     /// Models a provider offers.
     ListModels { provider: String },
-    /// Replace the settings.
+    /// Save the setup choices. Only `setup_done`, `provider` and `model` are
+    /// taken from here; privacy and limits have their own requests.
     SaveSettings { settings: Settings },
+    /// Set the privacy level and the user's private words.
+    SetPrivacy {
+        level: PrivacyLevel,
+        #[serde(default)]
+        terms: Vec<String>,
+    },
+    /// Set a provider's daily token limit (0 removes it).
+    SetCap { provider: String, daily_tokens: u64 },
+    /// Token use per day and provider, and the limits.
+    GetUsage,
+    /// Show what the privacy gateway would remove from a piece of text.
+    PrivacyPreview { text: String },
     /// Ask a model. Answers stream back as `Delta` messages, then `Done`.
     Ask {
         id: String,
@@ -133,6 +173,43 @@ pub struct ToolCall {
     pub name: String,
     /// JSON-encoded arguments, exactly as the model produced them.
     pub arguments: String,
+}
+
+/// One piece of personal data removed before sending.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Removed {
+    /// `email`, `phone`, `id_number`, `card`, `iban`, `ip`, `secret`, `name`, `private`.
+    pub kind: String,
+    /// What the model saw instead, for example `[EMAIL_1]`.
+    pub placeholder: String,
+    /// A masked hint of the original, for example `f•••@gmail.com`.
+    pub preview: String,
+}
+
+/// Tokens spent with one provider on one day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct Spend {
+    pub prompt_tokens: u64,
+    pub completion_tokens: u64,
+    pub requests: u64,
+}
+
+impl Spend {
+    pub fn tokens(&self) -> u64 {
+        self.prompt_tokens.saturating_add(self.completion_tokens)
+    }
+}
+
+/// Use after a request, so the sidebar can warn before a limit is hit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsageNote {
+    pub provider: String,
+    /// Tokens this request used.
+    pub tokens: u64,
+    /// Tokens used today with this provider, this request included.
+    pub today: u64,
+    /// Daily limit; 0 means none.
+    pub limit: u64,
 }
 
 /// Status of one provider, as shown in the sidebar.
@@ -192,10 +269,30 @@ pub enum Response {
         id: String,
         calls: Vec<ToolCall>,
     },
+    /// Personal data removed from this request before it was sent. Sent
+    /// before the first `Delta`, only when something was removed. The answer
+    /// comes back with the originals put back in.
+    Privacy {
+        id: String,
+        removed: Vec<Removed>,
+    },
     /// The answer is complete (or was cancelled).
     Done {
         id: String,
         cancelled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        usage: Option<UsageNote>,
+    },
+    /// Token use: `days` maps `YYYY-MM-DD` to provider id to spend.
+    Usage {
+        today: String,
+        days: BTreeMap<String, BTreeMap<String, Spend>>,
+        caps: BTreeMap<String, u64>,
+    },
+    /// Result of a `PrivacyPreview`.
+    PrivacyPreview {
+        text: String,
+        removed: Vec<Removed>,
     },
     Error {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -275,6 +372,19 @@ mod tests {
             }
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    #[test]
+    fn old_settings_files_still_load() {
+        let s: Settings = serde_json::from_str(r#"{"setup_done":true,"provider":"deepseek","model":""}"#).unwrap();
+        assert_eq!(s.privacy, PrivacyLevel::Lite);
+        assert!(s.daily_caps.is_empty());
+    }
+
+    #[test]
+    fn done_without_usage_omits_field() {
+        let s = serde_json::to_string(&Response::Done { id: "1".into(), cancelled: false, usage: None }).unwrap();
+        assert_eq!(s, r#"{"type":"done","id":"1","cancelled":false}"#);
     }
 
     #[test]

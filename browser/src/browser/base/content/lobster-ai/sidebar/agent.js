@@ -410,11 +410,13 @@ function agentStep(messages) {
         bubble.scrollIntoView({ block: "end" });
       },
       onToolCalls: c => { calls = c; },
+      onPrivacy: removed => showPrivacyNote(bubble, removed),
       resolve, reject,
     });
   });
   port.postMessage({ type: "agent", id, provider: settings.provider, model: settings.model, messages, tools: TOOLS });
   return finished.then(done => {
+    noteUsage(done.usage);
     bubble.classList.remove("thinking");
     if (!text) bubble.remove();
     return { text, calls, cancelled: done.cancelled };

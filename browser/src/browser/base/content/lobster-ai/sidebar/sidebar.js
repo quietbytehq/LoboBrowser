@@ -38,11 +38,13 @@ function touch() {
 
 function onMessage(msg) {
   touch();
-  if ((msg.type === "delta" || msg.type === "done" || msg.type === "error" || msg.type === "tool_calls") && msg.id) {
+  if (["delta", "done", "error", "tool_calls", "privacy"].includes(msg.type) && msg.id) {
     const a = asks.get(msg.id);
     if (!a) return;
     if (msg.type === "delta") {
       a.onDelta(msg.text);
+    } else if (msg.type === "privacy") {
+      if (a.onPrivacy) a.onPrivacy(msg.removed);
     } else if (msg.type === "tool_calls") {
       if (a.onToolCalls) a.onToolCalls(msg.calls);
     } else {
@@ -117,7 +119,7 @@ let settings = null;
 const wiz = { mode: null, provider: null, model: "" };
 
 function show(view) {
-  for (const id of ["no-dsh", "wizard", "chat"]) $(id).hidden = id !== view;
+  for (const id of ["no-dsh", "wizard", "chat", "privacy"]) $(id).hidden = id !== view;
   $("model-chip").hidden = view !== "chat";
 }
 
@@ -344,6 +346,70 @@ function alertInLog(text) {
   return div;
 }
 
+// ---------------------------------------------------------------------------
+// Privacy notes and limit warnings in the chat
+// ---------------------------------------------------------------------------
+
+const KIND_NAMES = {
+  email: ["email", "emails"],
+  phone: ["phone number", "phone numbers"],
+  id_number: ["ID number", "ID numbers"],
+  card: ["card number", "card numbers"],
+  iban: ["IBAN", "IBANs"],
+  ip: ["IP address", "IP addresses"],
+  secret: ["key or password", "keys or passwords"],
+  name: ["name", "names"],
+  private: ["private word", "private words"],
+};
+
+// Earlier turns are sent again with every question, so only mention data that
+// has not been reported in this conversation yet.
+const reportedRemovals = new Set();
+
+function showPrivacyNote(bubble, removed) {
+  const fresh = removed.filter(r => !reportedRemovals.has(r.kind + "\u0000" + r.preview));
+  for (const r of fresh) reportedRemovals.add(r.kind + "\u0000" + r.preview);
+  if (fresh.length) bubble.before(privacyNote(fresh));
+}
+
+// "🛡 Removed before sending: 2 emails, 1 phone number", with the details folded away.
+function privacyNote(removed) {
+  const counts = new Map();
+  for (const r of removed) counts.set(r.kind, (counts.get(r.kind) || 0) + 1);
+  const parts = [...counts].map(([k, n]) => {
+    const [one, many] = KIND_NAMES[k] || [k, k];
+    return `${n} ${n === 1 ? one : many}`;
+  });
+  const box = document.createElement("details");
+  box.className = "privacy-note";
+  const sum = document.createElement("summary");
+  sum.textContent = "🛡 Removed before sending: " + parts.join(", ");
+  sum.title = "The provider saw placeholders instead. Click for details.";
+  const list = document.createElement("ul");
+  for (const r of removed) {
+    const li = document.createElement("li");
+    li.textContent = `${r.placeholder} ← ${r.preview}`;
+    list.append(li);
+  }
+  box.append(sum, list);
+  return box;
+}
+
+const warnedToday = new Set();
+function noteUsage(usage) {
+  if (!usage || !usage.limit) return;
+  const share = usage.today / usage.limit;
+  const key = usage.provider + ":" + new Date().toDateString();
+  if (share < 0.8 || warnedToday.has(key)) return;
+  warnedToday.add(key);
+  const p = providerInfo(usage.provider);
+  const div = document.createElement("div");
+  div.className = "msg notice";
+  div.textContent = `You have used ${Math.min(100, Math.round(share * 100))}% of today's ${p ? p.name : usage.provider} limit (${usage.today.toLocaleString()} of ${usage.limit.toLocaleString()} tokens). Lobster stops at the limit; change it under 🛡.`;
+  $("log").append(div);
+  div.scrollIntoView({ block: "end" });
+}
+
 async function readPage(tabId) {
   const [tab] = tabId
     ? [await browser.tabs.get(tabId)]
@@ -416,6 +482,7 @@ async function ask({ task = "ask", prompt = "", usePage = true, selection = null
           bubble.replaceChildren(renderMarkdown(text));
           bubble.scrollIntoView({ block: "end" });
         },
+        onPrivacy: removed => showPrivacyNote(bubble, removed),
         resolve,
         reject,
       });
@@ -426,6 +493,7 @@ async function ask({ task = "ask", prompt = "", usePage = true, selection = null
       page, history: history.slice(-10),
     });
     const done = await finished;
+    noteUsage(done.usage);
     bubble.classList.remove("thinking");
     if (done.cancelled) {
       text += text ? "\n\n*(stopped)*" : "*(stopped)*";
@@ -457,6 +525,147 @@ async function takePending() {
   if (!p) return;
   if (p.task === "explain") ask({ task: "explain", selection: p.selection, tabId: p.tabId });
   else ask({ task: "summarize", tabId: p.tabId });
+}
+
+// ---------------------------------------------------------------------------
+// Privacy and limits panel
+// ---------------------------------------------------------------------------
+
+let returnView = "chat";
+
+async function openPrivacy() {
+  if (!status) return;
+  returnView = !$("wizard").hidden ? "wizard" : "chat";
+  try {
+    await refreshStatus();
+  } catch (e) { /* show what we have */ }
+  for (const r of document.querySelectorAll("input[name=privacy-level]")) r.checked = r.value === (settings.privacy || "lite");
+  $("private-terms").value = (settings.private_terms || []).join("\n");
+  $("privacy-status").hidden = true;
+  $("preview-out").hidden = true;
+  show("privacy");
+  await renderUsage();
+}
+
+async function renderUsage() {
+  let usage = { today: "", days: {}, caps: {} };
+  try {
+    usage = await rpc({ type: "get_usage" }, ["usage"]);
+  } catch (e) {
+    setStatus($("privacy-status"), e.message, "bad");
+  }
+  const cloud = status.providers.filter(p => p.location === "cloud");
+  const todayUse = usage.days[usage.today] || {};
+  $("caps").replaceChildren(...cloud.map(p => {
+    const used = todayUse[p.id] ? todayUse[p.id].prompt_tokens + todayUse[p.id].completion_tokens : 0;
+    const cap = usage.caps[p.id] || 0;
+    const row = document.createElement("div");
+    row.className = "cap-row";
+    const name = document.createElement("label");
+    name.textContent = p.name;
+    name.htmlFor = "cap-" + p.id;
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = "0";
+    input.step = "10000";
+    input.id = "cap-" + p.id;
+    input.dataset.provider = p.id;
+    input.placeholder = "No limit";
+    input.value = cap ? String(cap) : "";
+    const bar = document.createElement("div");
+    bar.className = "bar";
+    const fill = document.createElement("i");
+    const share = cap ? Math.min(1, used / cap) : 0;
+    fill.style.width = (share * 100).toFixed(1) + "%";
+    if (share >= 1) fill.className = "full";
+    else if (share >= 0.8) fill.className = "warn";
+    bar.append(fill);
+    const note = document.createElement("small");
+    note.textContent = cap
+      ? `Today: ${used.toLocaleString()} of ${cap.toLocaleString()} tokens`
+      : `Today: ${used.toLocaleString()} tokens`;
+    row.append(name, input);
+    if (cap) row.append(bar);
+    row.append(note);
+    return row;
+  }));
+
+  // Last 7 days, newest first, one column per cloud provider.
+  const days = Object.keys(usage.days).sort().reverse().slice(0, 7);
+  const head = document.createElement("tr");
+  for (const [t, num] of [["Day", false], ...cloud.map(p => [p.name.replace(/ \(.*\)$/, ""), true])]) {
+    const th = document.createElement("th");
+    th.textContent = t;
+    if (num) th.className = "num";
+    head.append(th);
+  }
+  const rows = days.map(d => {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.textContent = d === usage.today ? "Today" : d;
+    tr.append(td);
+    for (const p of cloud) {
+      const s = usage.days[d][p.id];
+      const c = document.createElement("td");
+      c.className = "num";
+      c.textContent = s ? (s.prompt_tokens + s.completion_tokens).toLocaleString() : "–";
+      c.title = s ? `${s.requests} requests` : "";
+      tr.append(c);
+    }
+    return tr;
+  });
+  if (!rows.length) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = cloud.length + 1;
+    td.textContent = "Nothing sent to a cloud provider yet.";
+    tr.append(td);
+    rows.push(tr);
+  }
+  $("usage-table").replaceChildren(head, ...rows);
+}
+
+async function savePrivacy() {
+  const st = $("privacy-status");
+  const level = (document.querySelector("input[name=privacy-level]:checked") || {}).value || "lite";
+  const terms = $("private-terms").value.split("\n").map(t => t.trim()).filter(Boolean);
+  try {
+    let r = await rpc({ type: "set_privacy", level, terms }, ["settings"]);
+    for (const input of document.querySelectorAll("#caps input[data-provider]")) {
+      const n = Math.max(0, Math.floor(Number(input.value) || 0));
+      if (n !== ((r.settings.daily_caps || {})[input.dataset.provider] || 0)) {
+        r = await rpc({ type: "set_cap", provider: input.dataset.provider, daily_tokens: n }, ["settings"]);
+      }
+    }
+    settings = r.settings;
+    const dropped = terms.length - (settings.private_terms || []).length;
+    setStatus(st, dropped > 0
+      ? `Saved. ${dropped} word(s) were left out: each needs 3 to 100 characters, at most 50 words.`
+      : "Saved.", "good");
+    $("private-terms").value = (settings.private_terms || []).join("\n");
+    await renderUsage();
+  } catch (e) {
+    setStatus(st, e.message, "bad");
+  }
+}
+
+async function previewPrivacy() {
+  const text = $("preview-input").value;
+  if (!text.trim()) return;
+  // Save the words first so the preview uses what is in the box now.
+  const terms = $("private-terms").value.split("\n").map(t => t.trim()).filter(Boolean);
+  const level = (document.querySelector("input[name=privacy-level]:checked") || {}).value || "lite";
+  try {
+    await rpc({ type: "set_privacy", level, terms }, ["settings"]);
+    const r = await rpc({ type: "privacy_preview", text }, ["privacy_preview"]);
+    const out = $("preview-out");
+    out.hidden = false;
+    out.textContent = level === "off"
+      ? "Removal is off: this text would be sent as it is."
+      : r.removed.length ? r.text : "Nothing found to remove. This text would be sent as it is.";
+  } catch (e) {
+    setStatus($("privacy-status"), e.message, "bad");
+  }
 }
 
 // Chat (answers questions) or Agent (does things in shared tabs).
@@ -518,6 +727,14 @@ document.addEventListener("DOMContentLoaded", () => {
   $("wizard-cancel").addEventListener("click", () => { updateChip(); show("chat"); });
 
   $("settings-btn").addEventListener("click", () => { if (status) openWizard(); });
+  $("privacy-btn").addEventListener("click", openPrivacy);
+  $("privacy-close").addEventListener("click", () => {
+    if (returnView === "wizard") show("wizard");
+    else if (settings && settings.setup_done) { updateChip(); show("chat"); }
+    else openWizard();
+  });
+  $("privacy-save").addEventListener("click", savePrivacy);
+  $("preview-btn").addEventListener("click", previewPrivacy);
   $("model-chip").addEventListener("click", () => { if (status) openWizard(); });
   $("retry-btn").addEventListener("click", start);
 
@@ -525,6 +742,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("explain-btn").addEventListener("click", () => ask({ task: "explain" }));
   $("clear-btn").addEventListener("click", () => {
     history.length = 0;
+    reportedRemovals.clear();
     if (typeof agent !== "undefined" && !agent.running) agent.messages.length = 0;
     $("log").replaceChildren();
     const p = document.createElement("p");

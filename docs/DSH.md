@@ -58,6 +58,26 @@ In Agent mode the sidebar sends DSH an `agent` request with the conversation so 
 - Password and payment fields are marked as protected; `type_text` refuses them.
 - A task stops after 25 steps; each tool result is cut to 8,000 characters. The stop button ends a task at once.
 
+## Privacy gateway (v0.4)
+
+Before a request goes to a **cloud** provider, DSH replaces personal data with placeholders (`dsh/crates/gateway`). Requests to Ollama are never changed: they don't leave the computer.
+
+- **What Lite removes:** email addresses; phone numbers (international, Pakistani and US formats); CNIC and US SSN numbers; payment card numbers (Luhn-checked); IBANs (checksum-checked); IPv4 addresses (not `127.x`); API keys, bearer tokens and `password=`/`api_key:` values; names after a title or a label (*Dr Ayesha Siddiqui*, *Name: Omar Farooq*, *my name is …*); and the user's own **private words** (up to 50, 3–100 characters each, case-insensitive).
+- **What Lite misses:** names and addresses in running text with no title or label. Add your own to the private words. A Standard level with a small detection model is planned.
+- **Placeholders:** `[EMAIL_1]`, `[PHONE_2]`, `[PRIVATE_1]` and so on. The same value gets the same placeholder throughout a request, including the agent's earlier steps, so the model can still refer to it.
+- **Putting values back:** DSH puts the originals back into the streamed answer (holding back a split placeholder until it is complete) and into the agent's tool-call arguments. The model never sees the originals; the user and the agent's actions do. The usual approval rules still apply to anything the agent types or sends.
+- **Reporting:** a `privacy` message lists what was removed, masked (`f•••@example.org`, `•••67`), and the sidebar shows it above the answer. The Privacy & limits panel has a "Try it" preview (`privacy_preview`).
+- Nothing removed is written to disk. The private words are kept in `settings.json` (`0600`).
+
+## Daily limits (v0.4)
+
+- A limit is set per cloud provider, in tokens per day; days follow local time.
+- DSH asks providers for exact token counts (`stream_options.include_usage`). When a provider doesn't report them, it estimates about 4 characters a token.
+- **Before sending:** a request whose prompt alone would pass the limit is refused.
+- **While answering:** `max_tokens` is set to what is left (when under 8,000), and DSH stops the stream itself if the answer passes the limit. Use is recorded even when an answer fails part-way.
+- `done` carries the request's use, today's total and the limit; the sidebar warns once a day at 80%.
+- Use is kept in `usage.json` (`0600`) for 31 days: tokens and request counts only, never prompts or answers. Up to 3 requests can run at once and each checks the limit when it starts, so the last one of a day can go slightly over.
+
 ## Running DSH by hand
 
 ```sh

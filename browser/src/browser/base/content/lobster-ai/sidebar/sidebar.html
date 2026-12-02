@@ -16,6 +16,7 @@
   <header>
     <button id="model-chip" class="chip" hidden title="Change the model"></button>
     <span class="spacer"></span>
+    <button id="privacy-btn" class="icon-btn" title="Privacy &amp; limits" aria-label="Privacy and limits">🛡</button>
     <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings">⚙</button>
   </header>
 
@@ -77,11 +78,46 @@
     <div class="step" data-step="3">
       <h2>All set</h2>
       <dl id="summary"></dl>
-      <p class="note">Page text is only sent when you ask about a page. Personal-data removal arrives in the next version; until then, avoid asking about pages with private details when using a cloud provider.</p>
+      <p class="note">Page text is only sent when you ask about a page. With a cloud provider, emails, phone, ID and card numbers and other personal data are removed before anything is sent; see 🛡 Privacy &amp; limits.</p>
       <div class="row">
         <button class="ghost" data-back>Back</button>
         <button id="finish" class="primary">Start using Lobster AI</button>
       </div>
+    </div>
+  </section>
+
+  <!-- Privacy and limits -->
+  <section id="privacy" class="panel" hidden>
+    <h2>Privacy &amp; limits</h2>
+    <p class="note">These apply to cloud providers. With Ollama, nothing leaves this computer.</p>
+
+    <h3>Remove personal data before sending</h3>
+    <label class="check radio"><input type="radio" name="privacy-level" value="lite">
+      <span><strong>On</strong>: emails, phone numbers, CNIC and other ID numbers, card numbers, IBANs, IP addresses, keys and passwords, and names after a title or label (“Dr Ali Khan”, “Name: Sara”).</span></label>
+    <label class="check radio"><input type="radio" name="privacy-level" value="off">
+      <span><strong>Off</strong>: send prompts as they are.</span></label>
+    <label>Always remove these (one per line: your name, address, school…)
+      <textarea id="private-terms" rows="4" spellcheck="false" placeholder="Faisal Gillani&#10;House 12, Street 4"></textarea>
+    </label>
+    <p class="note">The provider only sees placeholders such as [EMAIL_1]. Lobster puts the real values back into the answer on this computer, so the agent can still type your email into a form you approve.</p>
+    <details class="try">
+      <summary>Try it on some text</summary>
+      <textarea id="preview-input" rows="3" placeholder="Paste text to see what a cloud provider would receive"></textarea>
+      <div class="row"><button id="preview-btn" type="button">Check</button></div>
+      <pre id="preview-out" class="preview" hidden></pre>
+    </details>
+
+    <h3>Daily limits</h3>
+    <p class="note">A hard stop per provider, in tokens per day (resets at midnight). Leave empty for no limit. Check your provider's price per million tokens.</p>
+    <div id="caps"></div>
+
+    <h3>Use in the last 7 days</h3>
+    <table id="usage-table" class="usage"></table>
+
+    <div class="status" id="privacy-status" hidden></div>
+    <div class="row">
+      <button id="privacy-close" class="ghost" type="button">Back</button>
+      <button id="privacy-save" class="primary" type="button">Save</button>
     </div>
   </section>
 

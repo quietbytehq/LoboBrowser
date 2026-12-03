@@ -8,8 +8,8 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Mutex;
-pub use zeroize::Zeroizing;
 use zeroize::Zeroize;
+pub use zeroize::Zeroizing;
 
 /// Keychain "service" name every DSH key is stored under.
 pub const SERVICE: &str = "io.github.quietbytehq.dsh";
@@ -65,7 +65,9 @@ impl Vault {
         let key = validate_key(key)?;
         match &self.backend {
             Backend::Memory(m) => {
-                m.lock().unwrap().insert(provider.to_string(), Zeroizing::new(key.to_string()));
+                m.lock()
+                    .unwrap()
+                    .insert(provider.to_string(), Zeroizing::new(key.to_string()));
                 Ok(())
             }
             Backend::System => system::set(provider, key),
@@ -156,7 +158,9 @@ pub fn validate_key(key: &str) -> Result<&str, VaultError> {
         return Err(VaultError::InvalidKey("it is too long"));
     }
     if !key.chars().all(|c| c.is_ascii_graphic()) {
-        return Err(VaultError::InvalidKey("it contains spaces or unusual characters"));
+        return Err(VaultError::InvalidKey(
+            "it contains spaces or unusual characters",
+        ));
     }
     Ok(key)
 }
@@ -221,7 +225,10 @@ mod tests {
 
     #[test]
     fn validation() {
-        assert_eq!(validate_key("  sk-abcdefghijk \n").unwrap(), "sk-abcdefghijk");
+        assert_eq!(
+            validate_key("  sk-abcdefghijk \n").unwrap(),
+            "sk-abcdefghijk"
+        );
         assert!(validate_key("short").is_err());
         assert!(validate_key("sk-abc def ghij").is_err());
     }

@@ -78,6 +78,10 @@ Before a request goes to a **cloud** provider, DSH replaces personal data with p
 - `done` carries the request's use, today's total and the limit; the sidebar warns once a day at 80%.
 - Use is kept in `usage.json` (`0600`) for 31 days: tokens and request counts only, never prompts or answers. Up to 3 requests can run at once and each checks the limit when it starts, so the last one of a day can go slightly over.
 
+## Updates (v0.5)
+
+`update_check` and `update_download` drive Lobster's self-updater (`dsh/crates/updater`): DSH finds the newest release on GitHub, downloads the file for this install, verifies its minisign signature against the keys built into DSH and stages it. See [UPDATES.md](UPDATES.md).
+
 ## Running DSH by hand
 
 ```sh

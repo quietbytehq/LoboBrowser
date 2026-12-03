@@ -96,7 +96,18 @@ fn luhn(s: &str) -> bool {
         .iter()
         .rev()
         .enumerate()
-        .map(|(i, &x)| if i % 2 == 1 { let y = x * 2; if y > 9 { y - 9 } else { y } } else { x })
+        .map(|(i, &x)| {
+            if i % 2 == 1 {
+                let y = x * 2;
+                if y > 9 {
+                    y - 9
+                } else {
+                    y
+                }
+            } else {
+                x
+            }
+        })
         .sum();
     sum % 10 == 0
 }
@@ -114,7 +125,11 @@ fn iban_ok(s: &str) -> bool {
             'A'..='Z' => c as u32 - 'A' as u32 + 10,
             _ => return false,
         };
-        rem = if v >= 10 { (rem * 100 + v) % 97 } else { (rem * 10 + v) % 97 };
+        rem = if v >= 10 {
+            (rem * 100 + v) % 97
+        } else {
+            (rem * 10 + v) % 97
+        };
     }
     rem == 1
 }
@@ -126,7 +141,10 @@ fn phone_ok(s: &str) -> bool {
 fn ip_ok(s: &str) -> bool {
     let parts: Vec<&str> = s.split('.').collect();
     parts.len() == 4
-        && parts.iter().all(|p| p.parse::<u16>().map(|n| n <= 255).unwrap_or(false) && (p.len() == 1 || !p.starts_with('0')))
+        && parts.iter().all(|p| {
+            p.parse::<u16>().map(|n| n <= 255).unwrap_or(false)
+                && (p.len() == 1 || !p.starts_with('0'))
+        })
         && !s.starts_with("127.")
         && s != "0.0.0.0"
 }
@@ -165,7 +183,9 @@ fn detectors() -> &'static [Detector] {
 /// Placeholders the gateway writes, used to put the originals back.
 fn placeholder_re() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
-    R.get_or_init(|| Regex::new(r"\[(?:PRIVATE|SECRET|EMAIL|IBAN|ID|CARD|PHONE|IP|NAME)_\d{1,4}\]").unwrap())
+    R.get_or_init(|| {
+        Regex::new(r"\[(?:PRIVATE|SECRET|EMAIL|IBAN|ID|CARD|PHONE|IP|NAME)_\d{1,4}\]").unwrap()
+    })
 }
 
 /// Most private words accepted, and their length limits.
@@ -201,7 +221,15 @@ fn mask(kind: Kind, s: &str) -> String {
             format!("{first}•••@{domain}")
         }
         Kind::Card | Kind::Iban | Kind::IdNumber | Kind::Phone => {
-            let tail: String = chars.iter().filter(|c| c.is_ascii_alphanumeric()).rev().take(2).collect::<Vec<_>>().into_iter().rev().collect();
+            let tail: String = chars
+                .iter()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .rev()
+                .take(2)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
             format!("•••{tail}")
         }
         Kind::Secret => {
@@ -236,7 +264,12 @@ impl Scrubber {
                 Regex::new(&pat).ok().map(|re| (t, re))
             })
             .collect();
-        Scrubber { terms, by_value: HashMap::new(), found: Vec::new(), counters: HashMap::new() }
+        Scrubber {
+            terms,
+            by_value: HashMap::new(),
+            found: Vec::new(),
+            counters: HashMap::new(),
+        }
     }
 
     fn placeholder(&mut self, kind: Kind, original: &str) -> String {
@@ -323,14 +356,22 @@ impl Scrubber {
     pub fn removed(&self) -> Vec<Removed> {
         self.found
             .iter()
-            .map(|(k, p, o)| Removed { kind: k.id().to_string(), placeholder: p.clone(), preview: mask(*k, o) })
+            .map(|(k, p, o)| Removed {
+                kind: k.id().to_string(),
+                placeholder: p.clone(),
+                preview: mask(*k, o),
+            })
             .collect()
     }
 
     /// Puts the originals back into the model's answer.
     pub fn restorer(&self) -> Restorer {
         Restorer {
-            map: self.found.iter().map(|(_, p, o)| (p.clone(), o.clone())).collect(),
+            map: self
+                .found
+                .iter()
+                .map(|(_, p, o)| (p.clone(), o.clone()))
+                .collect(),
             pending: String::new(),
         }
     }
@@ -357,7 +398,12 @@ impl Restorer {
             return s.to_string();
         }
         placeholder_re()
-            .replace_all(s, |c: &regex::Captures| self.map.get(&c[0]).cloned().unwrap_or_else(|| c[0].to_string()))
+            .replace_all(s, |c: &regex::Captures| {
+                self.map
+                    .get(&c[0])
+                    .cloned()
+                    .unwrap_or_else(|| c[0].to_string())
+            })
             .into_owned()
     }
 
@@ -368,7 +414,12 @@ impl Restorer {
         }
         self.pending.push_str(piece);
         let cut = match self.pending.rfind('[') {
-            Some(i) if !self.pending[i..].contains(']') && self.pending[i..].chars().count() <= HOLD_CHARS => i,
+            Some(i)
+                if !self.pending[i..].contains(']')
+                    && self.pending[i..].chars().count() <= HOLD_CHARS =>
+            {
+                i
+            }
             _ => self.pending.len(),
         };
         let ready: String = self.pending[..cut].to_string();
@@ -423,11 +474,20 @@ pub const KEEP_DAYS: usize = 31;
 
 impl UsageBook {
     pub fn spent(&self, day: &str, provider: &str) -> Spend {
-        self.days.get(day).and_then(|d| d.get(provider)).copied().unwrap_or_default()
+        self.days
+            .get(day)
+            .and_then(|d| d.get(provider))
+            .copied()
+            .unwrap_or_default()
     }
 
     pub fn add(&mut self, day: &str, provider: &str, prompt_tokens: u64, completion_tokens: u64) {
-        let s = self.days.entry(day.to_string()).or_default().entry(provider.to_string()).or_default();
+        let s = self
+            .days
+            .entry(day.to_string())
+            .or_default()
+            .entry(provider.to_string())
+            .or_default();
         s.prompt_tokens = s.prompt_tokens.saturating_add(prompt_tokens);
         s.completion_tokens = s.completion_tokens.saturating_add(completion_tokens);
         s.requests += 1;
@@ -451,11 +511,18 @@ mod tests {
 
     #[test]
     fn cap_is_a_hard_stop() {
-        let cap = DailyCap { limit_tokens: 1000, used_tokens: 900 };
+        let cap = DailyCap {
+            limit_tokens: 1000,
+            used_tokens: 900,
+        };
         assert!(cap.allows(100));
         assert!(!cap.allows(101));
         assert_eq!(cap.remaining(), Some(100));
-        assert!(DailyCap { limit_tokens: 0, used_tokens: 5 }.allows(u64::MAX));
+        assert!(DailyCap {
+            limit_tokens: 0,
+            used_tokens: 5
+        }
+        .allows(u64::MAX));
     }
 
     #[test]
@@ -465,11 +532,28 @@ mod tests {
              CNIC 42101-1234567-1, card 4111 1111 1111 1111, IBAN PK36SCBL0000001123456702, \
              server 172.16.4.165, key sk-abcdefghijklmnopqrstuvwx.",
         );
-        for bad in ["faisal.g@", "300 1234567", "34567890", "42101-1234567-1", "4111 1111", "PK36SCBL", "172.16.4.165", "sk-abcdef"] {
+        for bad in [
+            "faisal.g@",
+            "300 1234567",
+            "34567890",
+            "42101-1234567-1",
+            "4111 1111",
+            "PK36SCBL",
+            "172.16.4.165",
+            "sk-abcdef",
+        ] {
             assert!(!out.contains(bad), "{bad} left in: {out}");
         }
         let kinds: Vec<&str> = removed.iter().map(|r| r.kind.as_str()).collect();
-        for k in ["email", "phone", "id_number", "card", "iban", "ip", "secret"] {
+        for k in [
+            "email",
+            "phone",
+            "id_number",
+            "card",
+            "iban",
+            "ip",
+            "secret",
+        ] {
             assert!(kinds.contains(&k), "{k} missing: {kinds:?}");
         }
     }
@@ -481,13 +565,19 @@ mod tests {
         assert_eq!(out, text);
         assert!(removed.is_empty());
         // A number that fails the Luhn check is not a card.
-        assert_eq!(scrub("Ref 1234 5678 9012 3456").0, "Ref 1234 5678 9012 3456");
+        assert_eq!(
+            scrub("Ref 1234 5678 9012 3456").0,
+            "Ref 1234 5678 9012 3456"
+        );
     }
 
     #[test]
     fn names_after_titles_and_labels() {
         let (out, _) = scrub("Dear Dr. Ayesha Siddiqui, the patient: Omar Farooq is ready. My name is Faisal Gillani.");
-        assert!(!out.contains("Ayesha") && !out.contains("Omar") && !out.contains("Gillani"), "{out}");
+        assert!(
+            !out.contains("Ayesha") && !out.contains("Omar") && !out.contains("Gillani"),
+            "{out}"
+        );
         assert!(out.contains("Dr. [NAME_1]"));
     }
 
@@ -516,7 +606,12 @@ mod tests {
         sc.scrub_json(&mut m);
         assert_eq!(m["tool_calls"][0]["id"], "call_1");
         assert_eq!(m["tool_calls"][0]["function"]["name"], "type_text");
-        let args: Value = serde_json::from_str(m["tool_calls"][0]["function"]["arguments"].as_str().unwrap()).unwrap();
+        let args: Value = serde_json::from_str(
+            m["tool_calls"][0]["function"]["arguments"]
+                .as_str()
+                .unwrap(),
+        )
+        .unwrap();
         assert_eq!(args["text"], "[EMAIL_1]");
     }
 
@@ -526,12 +621,20 @@ mod tests {
         sc.scrub("write to me@x.org");
         let mut r = sc.restorer();
         let mut out = String::new();
-        for piece in ["Sure, I wrote to [EM", "AIL_", "1]. Also [not a tag] and [", "x"] {
+        for piece in [
+            "Sure, I wrote to [EM",
+            "AIL_",
+            "1]. Also [not a tag] and [",
+            "x",
+        ] {
             out.push_str(&r.push(piece));
         }
         out.push_str(&r.finish());
         assert_eq!(out, "Sure, I wrote to me@x.org. Also [not a tag] and [x");
-        assert_eq!(r.restore_all("{\"text\":\"[EMAIL_1]\"}"), "{\"text\":\"me@x.org\"}");
+        assert_eq!(
+            r.restore_all("{\"text\":\"[EMAIL_1]\"}"),
+            "{\"text\":\"me@x.org\"}"
+        );
     }
 
     #[test]

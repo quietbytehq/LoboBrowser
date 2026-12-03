@@ -162,6 +162,11 @@ pub enum Request {
         #[serde(default)]
         tools: Vec<serde_json::Value>,
     },
+    /// Is a newer Lobster available, and can this copy install it?
+    UpdateCheck,
+    /// Download, verify and stage `version`. Progress comes as `UpdateProgress`,
+    /// then `UpdateStaged` (or `Error`). Cancel with `Cancel { id }`.
+    UpdateDownload { id: String, version: String },
     /// Stop a running `Ask` or `Agent` step.
     Cancel { id: String },
 }
@@ -210,6 +215,34 @@ pub struct UsageNote {
     pub today: u64,
     /// Daily limit; 0 means none.
     pub limit: u64,
+}
+
+/// A release offered as an update.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateRelease {
+    pub version: String,
+    /// Release notes (Markdown, shortened).
+    pub notes: String,
+    /// The release page on GitHub.
+    pub url: String,
+    /// Download size in bytes for this kind of install (0 if none).
+    pub size: u64,
+}
+
+/// Result of an update check.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateInfo {
+    /// This version.
+    pub current: String,
+    /// `appimage`, `tarball`, `snap` or `unsupported`.
+    pub kind: String,
+    /// A newer, signed release exists and this install can take it.
+    pub can_install: bool,
+    /// Why it can't, in words for the user (empty when it can).
+    pub reason: String,
+    /// The newest release is newer than this version.
+    pub newer: bool,
+    pub latest: Option<UpdateRelease>,
 }
 
 /// Status of one provider, as shown in the sidebar.
@@ -289,6 +322,24 @@ pub enum Response {
         days: BTreeMap<String, BTreeMap<String, Spend>>,
         caps: BTreeMap<String, u64>,
     },
+    /// Result of an `UpdateCheck`.
+    UpdateInfo(UpdateInfo),
+    /// Bytes of the update downloaded so far.
+    UpdateProgress {
+        id: String,
+        done: u64,
+        total: u64,
+    },
+    /// The update is downloaded, verified and ready to be moved into place
+    /// after the browser quits.
+    UpdateStaged {
+        id: String,
+        version: String,
+        /// `appimage` or `tarball`.
+        kind: String,
+        staged: String,
+        target: String,
+    },
     /// Result of a `PrivacyPreview`.
     PrivacyPreview {
         text: String,
@@ -365,7 +416,9 @@ mod tests {
             "page":{"title":"T","url":"https://e.x","text":"body"}}"#;
         let req: Request = serde_json::from_str(json).unwrap();
         match req {
-            Request::Ask { task, page, model, .. } => {
+            Request::Ask {
+                task, page, model, ..
+            } => {
                 assert_eq!(task, Task::Summarize);
                 assert_eq!(page.unwrap().text, "body");
                 assert!(model.is_empty());
@@ -376,14 +429,21 @@ mod tests {
 
     #[test]
     fn old_settings_files_still_load() {
-        let s: Settings = serde_json::from_str(r#"{"setup_done":true,"provider":"deepseek","model":""}"#).unwrap();
+        let s: Settings =
+            serde_json::from_str(r#"{"setup_done":true,"provider":"deepseek","model":""}"#)
+                .unwrap();
         assert_eq!(s.privacy, PrivacyLevel::Lite);
         assert!(s.daily_caps.is_empty());
     }
 
     #[test]
     fn done_without_usage_omits_field() {
-        let s = serde_json::to_string(&Response::Done { id: "1".into(), cancelled: false, usage: None }).unwrap();
+        let s = serde_json::to_string(&Response::Done {
+            id: "1".into(),
+            cancelled: false,
+            usage: None,
+        })
+        .unwrap();
         assert_eq!(s, r#"{"type":"done","id":"1","cancelled":false}"#);
     }
 

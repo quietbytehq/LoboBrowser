@@ -1,0 +1,20 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+body { background: var(--page-bg, var(--bg)); }
+main.panel { max-width: 560px; margin: 0 auto; padding: 18px 18px 14px; }
+.upd-head { display: flex; gap: 12px; align-items: center; border: 0; padding: 0 0 6px; }
+.upd-head h2 { margin: 0; font-size: 17px; }
+.upd-head p { margin: 2px 0 0; }
+.notes {
+  max-height: 220px; overflow: auto; margin: 12px 0 4px; padding: 10px 12px;
+  border-radius: 12px; background: var(--panel); border: var(--border-w) solid var(--line);
+}
+.notes p { margin: 0 0 6px; }
+.notes ul { margin: 4px 0; padding-inline-start: 20px; }
+.bar { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; margin-top: 14px; }
+.bar > i { display: block; height: 100%; width: 0; background: var(--accent-bg, var(--accent)); transition: width .2s; }
+.row { justify-content: flex-end; }
+.auto { margin-top: 18px; color: var(--text); }
+.small { font-size: 11.5px; }

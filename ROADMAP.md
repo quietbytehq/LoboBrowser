@@ -81,7 +81,8 @@ Each phase ends in a tagged GitHub release. Estimates are rough, part-time.
 - [ ] Snap Store and Flathub packages
 - [ ] Windows build and installer
 - [ ] Remote LAN mode (DSH server, IT-managed keys)
-- [ ] Automatic updates and an ESR rebase routine
+- [x] Signed self-updates for the AppImage and tarball (v0.5; see docs/UPDATES.md)
+- [x] ESR rebase routine (`update-esr.sh` on the build machine)
 - [ ] Security review of vault and agent
 
 **Gate:** v1.0 live on GitHub, the Snap Store and Flathub, with a Windows installer.

@@ -17,6 +17,13 @@ fi
 [ -s "$CACHE" ] && cp "$CACHE" "$DEST/extensions/uBlock0@raymondhill.net.xpi"
 echo "assemble-distribution: wrote $DEST"
 
+# Release builds must carry the real update keys, or the self-updater can never
+# install anything. Development builds may keep the placeholders.
+if [ -n "${LOBSTER_RELEASE:-}" ] && grep -qx PLACEHOLDER ../dsh/crates/updater/keys/lobster-main.pub ../dsh/crates/updater/keys/lobster-rescue.pub; then
+  echo "assemble-distribution: ERROR: update keys are placeholders (dsh/crates/updater/keys). See docs/UPDATES.md." >&2
+  exit 1
+fi
+
 # DSH, the AI service: built from ../dsh and placed next to the browser binary,
 # where the Lobster AI add-on finds and registers it.
 if command -v cargo >/dev/null 2>&1; then

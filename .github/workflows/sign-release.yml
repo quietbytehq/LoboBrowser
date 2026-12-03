@@ -1,0 +1,64 @@
+# Signs the Linux release files so Lobster's self-updater will accept them.
+#
+# Runs when a release is published (or by hand for a tag). It waits for the
+# approval set on the "release-signing" environment, then downloads the
+# AppImage and tarball, signs each with minisign and attaches the .minisig
+# files. The secret key exists only as that environment's MINISIGN_KEY secret.
+# See docs/UPDATES.md.
+name: Sign release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to sign, for example v0.5.0"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sign-release
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    environment: release-signing
+    steps:
+      - name: Install minisign
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq minisign
+
+      - name: Sign the release files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Tag '$TAG' is not like v1.2.3; nothing signed." >&2
+            exit 1
+          fi
+          if [ -z "$MINISIGN_KEY" ]; then
+            echo "MINISIGN_KEY is not set on the release-signing environment." >&2
+            exit 1
+          fi
+          ver="${TAG#v}"
+          key="$RUNNER_TEMP/lobster.key"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$MINISIGN_KEY" > "$key"
+          mkdir -p "$RUNNER_TEMP/files" && cd "$RUNNER_TEMP/files"
+          gh release download "$TAG" -R "$REPO" \
+            -p "Lobster_Browser-$ver-x86_64.AppImage" \
+            -p "lobster-$ver-linux-x86_64.tar.xz"
+          for f in "Lobster_Browser-$ver-x86_64.AppImage" "lobster-$ver-linux-x86_64.tar.xz"; do
+            [ -f "$f" ] || { echo "Missing $f in the release." >&2; exit 1; }
+            minisign -S -s "$key" -m "$f" -x "$f.minisig" -t "lobster-update file=$f version=$ver" < /dev/null
+          done
+          gh release upload "$TAG" -R "$REPO" --clobber ./*.minisig
+          echo "Signed: $(ls ./*.minisig | xargs -n1 basename | tr '\n' ' ')"

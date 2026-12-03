@@ -32,7 +32,42 @@ function createMenus() {
   });
 }
 browser.runtime.onInstalled.addListener(() => { createMenus(); ensureHost(); });
-browser.runtime.onStartup.addListener(() => { createMenus(); ensureHost(); resumeInterrupted(); });
+browser.runtime.onStartup.addListener(() => { createMenus(); ensureHost(); resumeInterrupted(); scheduleUpdateCheck(); });
+browser.runtime.onInstalled.addListener(() => scheduleUpdateCheck());
+
+// ---------------------------------------------------------------------------
+// Updates: a minute after start and then once a day, ask DSH whether a newer,
+// signed Lobster is out. If so, open the update window (update/update.html),
+// which does the download, check and restart. "Later" stays quiet until the
+// next start; "Skip this version" until a newer one appears.
+// ---------------------------------------------------------------------------
+const HOST = "io.github.quietbytehq.dsh";
+const UPDATE_ALARM = "lobster-update-check";
+
+function scheduleUpdateCheck() {
+  browser.alarms.create(UPDATE_ALARM, { delayInMinutes: 1, periodInMinutes: 24 * 60 });
+}
+
+async function autoUpdateCheck() {
+  const { updateAuto = true, updateSkip = "" } = await browser.storage.local.get(["updateAuto", "updateSkip"]);
+  const { updateLater, updateWindow } = await browser.storage.session.get(["updateLater", "updateWindow"]);
+  if (!updateAuto || updateLater) return;
+  if (updateWindow && await browser.windows.get(updateWindow).then(() => true, () => false)) return;
+  if (!["ok", "registered"].includes(await ensureHost())) return;
+  let info;
+  try {
+    info = await browser.runtime.sendNativeMessage(HOST, { type: "update_check" });
+  } catch (e) {
+    return;
+  }
+  if (!info || info.type !== "update_info" || !info.newer || !info.latest) return;
+  if (info.kind === "snap" || info.latest.version === updateSkip) return;
+  const win = await browser.windows.create({
+    url: browser.runtime.getURL("update/update.html"),
+    type: "popup", width: 480, height: 560, allowScriptsToClose: true,
+  });
+  await browser.storage.session.set({ updateWindow: win.id });
+}
 
 // ---------------------------------------------------------------------------
 // Tab sharing: which tabs the Lobster AI agent may see (kept for this session).
@@ -109,6 +144,10 @@ browser.downloads.onChanged.addListener(async delta => {
   }
 });
 browser.alarms.onAlarm.addListener(async alarm => {
+  if (alarm.name === UPDATE_ALARM) {
+    autoUpdateCheck().catch(e => console.warn("Lobster update check:", e));
+    return;
+  }
   if (!alarm.name.startsWith("resume-")) return;
   const id = Number(alarm.name.slice(7));
   const [item] = await browser.downloads.search({ id });

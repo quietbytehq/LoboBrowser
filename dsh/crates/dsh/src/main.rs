@@ -15,17 +15,18 @@
 
 use dsh_gateway::{clean_terms, estimate_tokens, DailyCap, Scrubber, UsageBook};
 use dsh_protocol::{
-    read_message, write_message, Page, PrivacyLevel, ProviderStatus, Request, Response, Settings, Task, ToolCall, Turn, UsageNote,
+    read_message, write_message, Page, PrivacyLevel, ProviderStatus, Request, Response, Settings,
+    Task, ToolCall, Turn, UsageNote,
 };
 use dsh_router as router;
 use dsh_vault::{Vault, Zeroizing};
-use zeroize::Zeroize;
 use std::collections::HashMap;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use zeroize::Zeroize;
 
 /// Native messaging host name the browser connects to.
 const HOST_NAME: &str = "io.github.quietbytehq.dsh";
@@ -119,7 +120,12 @@ fn today() -> String {
             let t = libc::time(std::ptr::null_mut());
             let mut tm: libc::tm = std::mem::zeroed();
             if !libc::localtime_r(&t, &mut tm).is_null() {
-                return format!("{:04}-{:02}-{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+                return format!(
+                    "{:04}-{:02}-{:02}",
+                    tm.tm_year + 1900,
+                    tm.tm_mon + 1,
+                    tm.tm_mday
+                );
             }
         }
     }
@@ -156,6 +162,15 @@ fn thousands(n: u64) -> String {
     out
 }
 
+/// The folder DSH runs from: the browser's own folder.
+fn exe_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.canonicalize().ok())
+        .and_then(|p| p.parent().map(PathBuf::from))
+        .unwrap_or_default()
+}
+
 // ---------- request handling ----------
 
 struct State {
@@ -167,8 +182,16 @@ struct State {
 
 /// What a model request is for.
 enum Job {
-    Ask { task: Task, prompt: String, page: Option<Page>, history: Vec<Turn> },
-    Agent { messages: Vec<serde_json::Value>, tools: Vec<serde_json::Value> },
+    Ask {
+        task: Task,
+        prompt: String,
+        page: Option<Page>,
+        history: Vec<Turn>,
+    },
+    Agent {
+        messages: Vec<serde_json::Value>,
+        tools: Vec<serde_json::Value>,
+    },
 }
 
 /// Run one model request: privacy gateway, daily limit, streaming, putting
@@ -197,7 +220,15 @@ fn run_job(
     }
 
     let (mut messages, tools) = match job {
-        Job::Ask { task, prompt, page, history } => (router::build_messages(task, &prompt, page.as_ref(), &history), None),
+        Job::Ask {
+            task,
+            prompt,
+            page,
+            history,
+        } => (
+            router::build_messages(task, &prompt, page.as_ref(), &history),
+            None,
+        ),
         Job::Agent { messages, tools } => (router::build_agent_messages(&messages), Some(tools)),
     };
 
@@ -210,25 +241,42 @@ fn run_job(
         }
         let removed = scrubber.removed();
         if !removed.is_empty() {
-            send(out, &Response::Privacy { id: id.to_string(), removed });
+            send(
+                out,
+                &Response::Privacy {
+                    id: id.to_string(),
+                    removed,
+                },
+            );
         }
         restorer = Some(scrubber.restorer());
     }
 
     // Daily limit: refuse before sending if the prompt alone would pass it.
-    let chars = router::prompt_chars(&messages) + tools.as_deref().map(router::prompt_chars).unwrap_or(0);
+    let chars =
+        router::prompt_chars(&messages) + tools.as_deref().map(router::prompt_chars).unwrap_or(0);
     let est_in = estimate_tokens(chars);
     let day = today();
-    let limit = if cloud { settings.daily_caps.get(p.id).copied().unwrap_or(0) } else { 0 };
+    let limit = if cloud {
+        settings.daily_caps.get(p.id).copied().unwrap_or(0)
+    } else {
+        0
+    };
     #[cfg(debug_assertions)]
-    let limit = std::env::var("DSH_TEST_CAP").ok().and_then(|v| v.parse().ok()).unwrap_or(limit);
+    let limit = std::env::var("DSH_TEST_CAP")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(limit);
     let used = if cloud {
         let _g = state.usage.lock().unwrap_or_else(|e| e.into_inner());
         load_usage().spent(&day, p.id).tokens()
     } else {
         0
     };
-    let cap = DailyCap { limit_tokens: limit, used_tokens: used };
+    let cap = DailyCap {
+        limit_tokens: limit,
+        used_tokens: used,
+    };
     if !cap.allows(est_in) {
         return Err(format!(
             "Daily limit reached for {}: {} of {} tokens used today. Raise it in Privacy & limits (🛡), or wait until tomorrow.",
@@ -247,18 +295,50 @@ fn run_job(
                 None => text.to_string(),
             };
             if !text.is_empty() {
-                send(out, &Response::Delta { id: id.to_string(), text });
+                send(
+                    out,
+                    &Response::Delta {
+                        id: id.to_string(),
+                        text,
+                    },
+                );
             }
         };
         match &tools {
-            None => router::stream_chat(p, key, &model, messages, budget, &mut meter, cancel, &mut on_delta).map(|c| (c, Vec::new())),
-            Some(tools) => router::stream_agent(p, key, &model, messages, tools, budget, &mut meter, cancel, &mut on_delta),
+            None => router::stream_chat(
+                p,
+                key,
+                &model,
+                messages,
+                budget,
+                &mut meter,
+                cancel,
+                &mut on_delta,
+            )
+            .map(|c| (c, Vec::new())),
+            Some(tools) => router::stream_agent(
+                p,
+                key,
+                &model,
+                messages,
+                tools,
+                budget,
+                &mut meter,
+                cancel,
+                &mut on_delta,
+            ),
         }
     };
     if let Some(r) = restorer.as_mut() {
         let rest = r.finish();
         if !rest.is_empty() {
-            send(out, &Response::Delta { id: id.to_string(), text: rest });
+            send(
+                out,
+                &Response::Delta {
+                    id: id.to_string(),
+                    text: rest,
+                },
+            );
         }
     }
 
@@ -302,7 +382,13 @@ fn start_job(state: &Arc<State>, out: &Out, id: String, provider: String, model:
         let mut running = state.running.lock().unwrap();
         if running.len() >= MAX_RUNNING_ASKS {
             drop(running);
-            send(out, &error(Some(id), "Lobster AI is already busy. Wait for it to finish, or stop it."));
+            send(
+                out,
+                &error(
+                    Some(id),
+                    "Lobster AI is already busy. Wait for it to finish, or stop it.",
+                ),
+            );
             return;
         }
         running.insert(id.clone(), cancel.clone());
@@ -314,9 +400,22 @@ fn start_job(state: &Arc<State>, out: &Out, id: String, provider: String, model:
         match result {
             Ok((cancelled, calls, usage)) => {
                 if !calls.is_empty() && !cancelled {
-                    send(&out, &Response::ToolCalls { id: id.clone(), calls });
+                    send(
+                        &out,
+                        &Response::ToolCalls {
+                            id: id.clone(),
+                            calls,
+                        },
+                    );
                 }
-                send(&out, &Response::Done { id, cancelled, usage });
+                send(
+                    &out,
+                    &Response::Done {
+                        id,
+                        cancelled,
+                        usage,
+                    },
+                );
             }
             Err(m) => send(&out, &error(Some(id), m)),
         }
@@ -334,7 +433,11 @@ fn status(state: &State) -> Response {
     let providers = router::PROVIDERS
         .iter()
         .map(|p| {
-            let hint = if p.needs_key { state.vault.hint(p.id) } else { String::new() };
+            let hint = if p.needs_key {
+                state.vault.hint(p.id)
+            } else {
+                String::new()
+            };
             ProviderStatus {
                 id: p.id.to_string(),
                 name: p.name.to_string(),
@@ -356,7 +459,12 @@ fn status(state: &State) -> Response {
 
 fn handle(state: &Arc<State>, out: &Out, request: Request) {
     match request {
-        Request::Ping => send(out, &Response::Pong { version: VERSION.to_string() }),
+        Request::Ping => send(
+            out,
+            &Response::Pong {
+                version: VERSION.to_string(),
+            },
+        ),
         Request::Status => send(out, &status(state)),
         Request::SetKey { provider, mut key } => {
             let reply = match router::find(&provider) {
@@ -386,12 +494,17 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
                 let reply = match router::find(&provider) {
                     None => error(None, format!("unknown provider {provider}")),
                     Some(p) => {
-                        let result = key_for(&state, p).and_then(|k| router::test(p, k.as_ref().map(|k| k.as_str())));
+                        let result = key_for(&state, p)
+                            .and_then(|k| router::test(p, k.as_ref().map(|k| k.as_str())));
                         let (ok, message) = match result {
                             Ok(m) => (true, m),
                             Err(m) => (false, m),
                         };
-                        Response::TestResult { provider: p.id.to_string(), ok, message }
+                        Response::TestResult {
+                            provider: p.id.to_string(),
+                            ok,
+                            message,
+                        }
                     }
                 };
                 send(&out, &reply);
@@ -402,8 +515,13 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
             thread::spawn(move || {
                 let reply = match router::find(&provider) {
                     None => error(None, format!("unknown provider {provider}")),
-                    Some(p) => match key_for(&state, p).and_then(|k| router::list_models(p, k.as_ref().map(|k| k.as_str()))) {
-                        Ok(models) => Response::Models { provider: p.id.to_string(), models },
+                    Some(p) => match key_for(&state, p)
+                        .and_then(|k| router::list_models(p, k.as_ref().map(|k| k.as_str())))
+                    {
+                        Ok(models) => Response::Models {
+                            provider: p.id.to_string(),
+                            models,
+                        },
                         Err(m) => error(None, m),
                     },
                 };
@@ -436,7 +554,10 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
             };
             send(out, &reply);
         }
-        Request::SetCap { provider, daily_tokens } => {
+        Request::SetCap {
+            provider,
+            daily_tokens,
+        } => {
             let reply = match router::find(&provider) {
                 Some(p) if p.location == router::Location::Cloud => {
                     let mut settings = load_settings();
@@ -460,18 +581,121 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
                 let _g = state.usage.lock().unwrap_or_else(|e| e.into_inner());
                 load_usage()
             };
-            send(out, &Response::Usage { today: today(), days: book.days, caps: load_settings().daily_caps });
+            send(
+                out,
+                &Response::Usage {
+                    today: today(),
+                    days: book.days,
+                    caps: load_settings().daily_caps,
+                },
+            );
         }
         Request::PrivacyPreview { text } => {
             let mut scrubber = Scrubber::new(&load_settings().private_terms);
             let text = scrubber.scrub(&text);
-            send(out, &Response::PrivacyPreview { text, removed: scrubber.removed() });
+            send(
+                out,
+                &Response::PrivacyPreview {
+                    text,
+                    removed: scrubber.removed(),
+                },
+            );
         }
-        Request::Ask { id, provider, model, task, prompt, page, history } => {
-            start_job(state, out, id, provider, model, Job::Ask { task, prompt, page, history });
+        Request::UpdateCheck => {
+            // Answered in line: the browser's background asks with a one-shot
+            // message and closes the connection right after the reply.
+            let info = dsh_updater::check(VERSION, &exe_dir(), |k| std::env::var(k).ok());
+            send(out, &Response::UpdateInfo(info));
         }
-        Request::Agent { id, provider, model, messages, tools } => {
-            start_job(state, out, id, provider, model, Job::Agent { messages, tools });
+        Request::UpdateDownload { id, version } => {
+            if id.is_empty() || id.len() > 64 {
+                send(out, &error(None, "invalid request id"));
+                return;
+            }
+            let cancel = Arc::new(AtomicBool::new(false));
+            {
+                let mut running = state.running.lock().unwrap();
+                if running.contains_key(&id) {
+                    drop(running);
+                    send(out, &error(Some(id), "The update is already downloading."));
+                    return;
+                }
+                running.insert(id.clone(), cancel.clone());
+            }
+            let (state, out) = (state.clone(), out.clone());
+            thread::spawn(move || {
+                let install = dsh_updater::detect_install(&exe_dir(), |k| std::env::var(k).ok());
+                let _ = dsh_updater::clean_leftovers(&install);
+                let result = dsh_updater::download_and_stage(
+                    VERSION,
+                    &version,
+                    &install,
+                    &cancel,
+                    |done, total| {
+                        send(
+                            &out,
+                            &Response::UpdateProgress {
+                                id: id.clone(),
+                                done,
+                                total,
+                            },
+                        );
+                    },
+                );
+                state.running.lock().unwrap().remove(&id);
+                match result {
+                    Ok(s) => send(
+                        &out,
+                        &Response::UpdateStaged {
+                            id,
+                            version: s.version,
+                            kind: s.kind.to_string(),
+                            staged: s.staged.display().to_string(),
+                            target: s.target.display().to_string(),
+                        },
+                    ),
+                    Err(m) => send(&out, &error(Some(id), m)),
+                }
+            });
+        }
+        Request::Ask {
+            id,
+            provider,
+            model,
+            task,
+            prompt,
+            page,
+            history,
+        } => {
+            start_job(
+                state,
+                out,
+                id,
+                provider,
+                model,
+                Job::Ask {
+                    task,
+                    prompt,
+                    page,
+                    history,
+                },
+            );
+        }
+        Request::Agent {
+            id,
+            provider,
+            model,
+            messages,
+            tools,
+        } => {
+            start_job(
+                state,
+                out,
+                id,
+                provider,
+                model,
+                Job::Agent { messages, tools },
+            );
         }
         Request::Cancel { id } => {
             if let Some(flag) = state.running.lock().unwrap().get(&id) {
@@ -514,9 +738,18 @@ fn started_by_lobster() -> bool {
 
 fn serve() -> io::Result<()> {
     if !started_by_lobster() {
-        let _ = writeln!(io::stderr(), "dsh: refusing to serve: not started by the Lobster Browser it ships with");
+        let _ = writeln!(
+            io::stderr(),
+            "dsh: refusing to serve: not started by the Lobster Browser it ships with"
+        );
         let out: Out = Arc::new(Mutex::new(io::stdout()));
-        send(&out, &error(None, "DSH only works with the Lobster Browser it was installed with."));
+        send(
+            &out,
+            &error(
+                None,
+                "DSH only works with the Lobster Browser it was installed with.",
+            ),
+        );
         return Ok(());
     }
     let vault = if std::env::var("DSH_VAULT").as_deref() == Ok("memory") {
@@ -524,7 +757,11 @@ fn serve() -> io::Result<()> {
     } else {
         Vault::system()
     };
-    let state = Arc::new(State { vault, running: Mutex::new(HashMap::new()), usage: Mutex::new(()) });
+    let state = Arc::new(State {
+        vault,
+        running: Mutex::new(HashMap::new()),
+        usage: Mutex::new(()),
+    });
     let out: Out = Arc::new(Mutex::new(io::stdout()));
     let stdin = io::stdin();
     let mut input = stdin.lock();
@@ -533,7 +770,10 @@ fn serve() -> io::Result<()> {
             Ok(Some(request)) => handle(&state, &out, request),
             Ok(None) => break,
             Err(e) if e.kind() == io::ErrorKind::InvalidData => {
-                send(&out, &error(None, format!("DSH could not read a request: {e}")));
+                send(
+                    &out,
+                    &error(None, format!("DSH could not read a request: {e}")),
+                );
             }
             Err(e) => return Err(e),
         }
@@ -544,7 +784,9 @@ fn serve() -> io::Result<()> {
 // ---------- registration with the browser ----------
 
 fn manifest_dirs() -> Vec<PathBuf> {
-    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else { return vec![] };
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return vec![];
+    };
     vec![home.join(".mozilla").join("native-messaging-hosts")]
 }
 

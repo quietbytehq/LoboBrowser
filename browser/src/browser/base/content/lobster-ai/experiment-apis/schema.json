@@ -50,6 +50,34 @@
             "type": "boolean"
           }
         ]
+      },
+      {
+        "name": "finishUpdate",
+        "type": "function",
+        "async": true,
+        "description": "Move a staged, verified update into place once the browser has quit. With restart, quit now and start the new version.",
+        "parameters": [
+          {
+            "name": "kind",
+            "type": "string",
+            "enum": [
+              "appimage",
+              "tarball"
+            ]
+          },
+          {
+            "name": "staged",
+            "type": "string"
+          },
+          {
+            "name": "target",
+            "type": "string"
+          },
+          {
+            "name": "restart",
+            "type": "boolean"
+          }
+        ]
       }
     ]
   }

@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Lobster AI",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "The AI sidebar of Lobster Browser. Talks only to DSH, the local AI service; API keys stay in your system keychain.",
   "browser_specific_settings": {
     "gecko": {

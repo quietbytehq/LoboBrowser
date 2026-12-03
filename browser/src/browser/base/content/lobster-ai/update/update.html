@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <title>Lobster update</title>
+  <link rel="stylesheet" href="../sidebar/sidebar.css">
+  <link rel="stylesheet" href="update.css">
+  <script src="../sidebar/markdown.js" defer></script>
+  <script src="update.js" defer></script>
+</head>
+<body>
+  <main class="panel">
+    <header class="upd-head">
+      <img src="../icons/ai.svg" alt="" width="40" height="40">
+      <div>
+        <h2 id="title">Checking for updates…</h2>
+        <p id="subtitle" class="note"></p>
+      </div>
+    </header>
+
+    <div id="notes" class="notes" hidden></div>
+    <p><a id="notes-link" href="#" hidden>Full release notes on GitHub</a></p>
+
+    <div id="progress" hidden>
+      <div class="bar"><i id="bar-fill"></i></div>
+      <p id="progress-text" class="note"></p>
+    </div>
+
+    <div class="status" id="status" hidden></div>
+
+    <div class="row" id="actions"></div>
+
+    <label class="check auto"><input type="checkbox" id="auto" checked> Check for updates automatically</label>
+    <p class="note small">Every update is signed by the Lobster project and checked before it is installed. Downloads come only from the project's GitHub releases.</p>
+  </main>
+</body>
+</html>

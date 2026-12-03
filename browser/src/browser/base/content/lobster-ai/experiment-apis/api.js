@@ -9,6 +9,71 @@
 const HOST_NAME = "io.github.quietbytehq.dsh";
 const EXTENSION_ID = "lobster-ai@quietbyte";
 
+// Runs after Lobster has quit: waits for the browser process to end, moves the
+// verified update into place, and starts the new version if asked. Arguments
+// are passed separately (never pasted into the script), so paths can't inject.
+const FINISH_SCRIPT = `
+pid="$1"; kind="$2"; staged="$3"; target="$4"; relaunch="$5"
+i=0
+while kill -0 "$pid" 2>/dev/null; do
+  i=$((i+1)); [ "$i" -gt 240 ] && exit 1
+  sleep 0.25
+done
+if [ "$kind" = appimage ]; then
+  mv -f "$staged" "$target" || exit 1
+  [ "$relaunch" = 1 ] && exec "$target"
+else
+  rm -rf "$target.old"
+  if mv "$target" "$target.old"; then
+    if mv "$staged" "$target"; then rm -rf "$target.old"; else mv "$target.old" "$target"; exit 1; fi
+  else
+    exit 1
+  fi
+  [ "$relaunch" = 1 ] && exec "$target/lobster"
+fi
+exit 0
+`;
+
+// A staged update waiting for the browser to close ("Restart later").
+let pendingUpdate = null;
+const quitObserver = {
+  observe() {
+    if (pendingUpdate) {
+      runFinish(pendingUpdate, false);
+      pendingUpdate = null;
+    }
+  },
+};
+let quitObserverAdded = false;
+
+function checkStagedPaths(kind, staged, target) {
+  if (Services.appinfo.OS != "Linux") {
+    throw new Error("Updates from inside Lobster are only available on Linux for now.");
+  }
+  if (kind == "appimage") {
+    const app = Services.env.get("APPIMAGE");
+    const name = PathUtils.filename(staged);
+    if (!app || target != app || PathUtils.parent(staged) != PathUtils.parent(app) ||
+        !/^\.Lobster_Browser-\d+\.\d+\.\d+-x86_64\.AppImage\.staged$/.test(name)) {
+      throw new Error("The staged update is not where Lobster expects it.");
+    }
+  } else {
+    const dir = Services.dirsvc.get("GreBinD", Ci.nsIFile).path;
+    if (target != dir || staged != dir + ".new") {
+      throw new Error("The staged update is not where Lobster expects it.");
+    }
+  }
+}
+
+function runFinish({ kind, staged, target }, relaunch) {
+  const sh = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+  sh.initWithPath("/bin/sh");
+  const proc = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess);
+  proc.init(sh);
+  const args = ["-c", FINISH_SCRIPT, "lobster-update", String(Services.appinfo.processID), kind, staged, target, relaunch ? "1" : "0"];
+  proc.run(false, args, args.length);
+}
+
 this.lobster = class extends ExtensionAPI {
   getAPI(context) {
     return {
@@ -23,6 +88,24 @@ this.lobster = class extends ExtensionAPI {
         async getTheme() {
           const t = Services.prefs.getStringPref("lobster.theme", "neon");
           return ["neon", "pastel", "holo"].includes(t) ? t : "neon";
+        },
+
+        async finishUpdate(kind, staged, target, restart) {
+          checkStagedPaths(kind, staged, target);
+          if (!restart) {
+            pendingUpdate = { kind, staged, target };
+            if (!quitObserverAdded) {
+              Services.obs.addObserver(quitObserver, "quit-application-granted");
+              quitObserverAdded = true;
+            }
+            return "on-quit";
+          }
+          pendingUpdate = null;
+          // Bring the tabs back after the restart.
+          Services.prefs.setBoolPref("browser.sessionstore.resume_session_once", true);
+          runFinish({ kind, staged, target }, true);
+          Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit);
+          return "restarting";
         },
 
         async setAgentState(state) {

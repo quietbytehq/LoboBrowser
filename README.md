@@ -11,7 +11,7 @@
 
 ---
 
-> **Status:** v0.3.1 is out as a pre-release on [GitHub Releases](https://github.com/quietbytehq/LoboBrowser/releases), on Firefox 153.8.0esr. It has the Lobster AI sidebar and agent, the download resumer and three themes. Version 0.4 adds the privacy gateway and daily limits.
+> **Status:** v0.3.1 is out as a pre-release on [GitHub Releases](https://github.com/quietbytehq/LoboBrowser/releases), on Firefox 153.8.0esr. It has the Lobster AI sidebar and agent, the download resumer and three themes. Version 0.4 adds the privacy gateway and daily limits; 0.5 adds signed one-click updates.
 
 ## What it is
 
@@ -27,6 +27,7 @@ Lobster Browser is a Firefox ESR fork with **DSH**, a local AI agent written in 
 - **Works with zero accounts**: search plus a local model needs no sign-in at all.
 
 - **Privacy gateway** (0.4): emails, phone, ID and card numbers, IBANs, IP addresses, keys and your own private words are replaced with placeholders before a prompt goes to a cloud provider, and put back in the answer on your computer.
+- **Updates in one click** (0.5): Lobster checks GitHub, downloads the new version, checks its signature and restarts into it. See [docs/UPDATES.md](docs/UPDATES.md).
 - **Daily limits** (0.4): a token limit per provider with a warning at 80% and a hard stop, and a usage panel.
 
 ## Default search

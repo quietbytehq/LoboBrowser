@@ -74,9 +74,10 @@ pref("app.update.badgeWaitTime", 0);
 // --- First run: no Mozilla onboarding (the Lobster GitHub page opens instead; set in the branding prefs by scripts/fix-branding-urls.sh) ---
 pref("browser.aboutwelcome.enabled", false);
 
-// --- Lobster update check (AppImage / tarball only; the snap updates itself) ---
-// Once a day, asks GitHub for the newest release and shows a bar if it is newer.
-pref("lobster.update.check", true);
+// --- Lobster updates (AppImage / tarball; the snap is updated by the Snap Store) ---
+// Handled by the Lobster AI add-on and DSH: checked a minute after start and once a
+// day, signed and verified before install. Turn automatic checks off in the update
+// window (right-click the Lobster logo > Check for updates…).
 
 // --- Look: Lobster theme (neon = Neon Night, pastel = Pastel Pop, holo = Holo Chrome) ---
 // Switch on the welcome page or by right-clicking the Lobster logo at the top right.

@@ -146,8 +146,13 @@
       mi.dataset.theme = key;
       menu.append(mi);
     }
+    menu.append(document.createXULElement("menuseparator"));
+    const upd = document.createXULElement("menuitem");
+    upd.setAttribute("label", "Check for updates…");
+    upd.addEventListener("command", openUpdatePage);
+    menu.append(upd);
     menu.addEventListener("popupshowing", () => {
-      for (const mi of menu.children) mi.setAttribute("checked", String(mi.dataset.theme === currentTheme()));
+      for (const mi of menu.querySelectorAll("menuitem[type=radio]")) mi.setAttribute("checked", String(mi.dataset.theme === currentTheme()));
     });
     document.getElementById("mainPopupSet").append(menu);
     item.setAttribute("context", "lobster-theme-menu");
@@ -178,44 +183,13 @@
 
 
   // ---------------------------------------------------------------------------
-  // Update check for the AppImage and tarball (the snap is updated by snapd).
-  // Once a day, asks GitHub for the newest release; shows a bar if it is newer.
-  // Turn off with lobster.update.check = false.
+  // Updates are handled by the Lobster AI add-on and DSH (signed, one click).
+  // This opens its update page for "Check for updates…" on the logo menu.
   // ---------------------------------------------------------------------------
-  const RELEASES = "https://github.com/quietbytehq/LoboBrowser/releases";
-  function newer(a, b) {
-    const pa = a.split(".").map(n => parseInt(n, 10) || 0);
-    const pb = b.split(".").map(n => parseInt(n, 10) || 0);
-    for (let i = 0; i < 3; i++) {
-      if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
-    }
-    return false;
-  }
-  async function checkForUpdate() {
-    if (!Services.prefs.getBoolPref("lobster.update.check", true)) return;
-    if (Services.env.exists("SNAP")) return;
-    const now = Math.floor(Date.now() / 1000);
-    if (now - Services.prefs.getIntPref("lobster.update.lastCheck", 0) < 86400) return;
-    Services.prefs.setIntPref("lobster.update.lastCheck", now);
-    const res = await fetch("https://api.github.com/repos/quietbytehq/LoboBrowser/releases?per_page=5",
-                            { headers: { Accept: "application/vnd.github+json" } });
-    if (!res.ok) return;
-    const latest = (await res.json()).find(r => !r.draft);
-    if (!latest) return;
-    const version = String(latest.tag_name || "").replace(/^v/, "");
-    if (!/^\d+\.\d+\.\d+$/.test(version)) return;
-    if (!newer(version, Services.appinfo.version)) return;
-    await gNotificationBox.appendNotification("lobster-update", {
-      label: `Lobster ${version} is available.`,
-      priority: gNotificationBox.PRIORITY_INFO_MEDIUM,
-    }, [{
-      label: "Download",
-      accessKey: "D",
-      callback: () => {
-        const url = String(latest.html_url || "");
-        openTrustedLinkIn(url.startsWith(RELEASES + "/") ? url : RELEASES, "tab");
-      },
-    }]);
+  function openUpdatePage() {
+    const policy = WebExtensionPolicy.getByID("lobster-ai@quietbyte");
+    if (!policy) return;
+    openTrustedLinkIn(policy.getURL("update/update.html?manual=1"), "tab");
   }
 
   window.addEventListener("DOMContentLoaded", () => {
@@ -225,9 +199,5 @@
   window.addEventListener("load", () => {
     // gBrowser is ready after the window's delayed startup begins.
     setTimeout(() => { try { addThrobber(); } catch (e) { console.error("Lobster throbber:", e); } }, 0);
-    // Only the first window checks, a little after startup so it never slows it down.
-    if (!window.opener && [...Services.wm.getEnumerator("navigator:browser")].length === 1) {
-      setTimeout(() => checkForUpdate().catch(e => console.warn("Lobster update check:", e)), 15000);
-    }
   }, { once: true });
 })();

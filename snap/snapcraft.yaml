@@ -7,7 +7,14 @@ description: |
   default, telemetry and sponsored content removed, Google search in normal
   windows and DuckDuckGo in private windows, and a calm, ad-free new tab page.
 
-  This is an early preview. The built-in AI agent (DSH) arrives in a later release.
+  Lobster AI, in the sidebar, answers questions about pages and can act as an
+  agent in the tabs you share with it, using a local model (Ollama) or your own
+  DeepSeek or OpenRouter key. Personal data is removed before anything goes to a
+  cloud provider, and daily limits cap what you spend. API keys are kept in your
+  system keychain: connect it with
+    sudo snap connect lobster-browser:password-manager-service
+
+  This is an early preview. The Snap Store keeps it up to date.
   Source and issues: https://github.com/quietbytehq/LoboBrowser
 website: https://github.com/quietbytehq/LoboBrowser
 source-code: https://github.com/quietbytehq/LoboBrowser
@@ -43,6 +50,7 @@ apps:
       - home
       - network
       - opengl
+      - password-manager-service   # Lobster AI keeps API keys in the system keychain
       - removable-media
       - screen-inhibit-control
       - u2f-devices

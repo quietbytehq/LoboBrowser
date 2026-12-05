@@ -43,7 +43,7 @@ Icon=lobster
 Terminal=false
 Categories=Network;WebBrowser;
 MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
-StartupWMClass=lobster
+StartupWMClass=lobster-lobster
 DESK
 cp "$APPDIR/lobster.desktop" "$APPDIR/usr/share/applications/"
 cp ../assets/logo/icons/lobster-256.png "$APPDIR/lobster.png"

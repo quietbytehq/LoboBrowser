@@ -74,6 +74,48 @@ function runFinish({ kind, staged, target }, relaunch) {
   proc.run(false, args, args.length);
 }
 
+
+// The self-updater replaces the AppImage, but the app-menu entry and its icon
+// (written by install-local.sh) live outside it. Keep them in step: copy the
+// icon bundled in this AppImage and make sure the entry matches the window
+// (Wayland app id "lobster-lobster"), so the dock shows the right icon.
+async function refreshDesktopEntry() {
+  const appimage = Services.env.get("APPIMAGE");
+  const appdir = Services.env.get("APPDIR");
+  if (Services.appinfo.OS != "Linux" || !appimage || !appdir) {
+    return;
+  }
+  const home = Services.dirsvc.get("Home", Ci.nsIFile).path;
+  const desktop = PathUtils.join(home, ".local", "share", "applications", "lobster-browser.desktop");
+  if (!(await IOUtils.exists(desktop))) {
+    return; // Not installed with install-local.sh: leave the system alone.
+  }
+  let text = await IOUtils.readUTF8(desktop);
+  if (!text.includes(appimage)) {
+    return; // The entry points at another copy of Lobster.
+  }
+  const fixed = text.replace(/^StartupWMClass=.*$/m, "StartupWMClass=lobster-lobster");
+  if (fixed != text) {
+    await IOUtils.writeUTF8(desktop, fixed, { tmpPath: desktop + ".tmp" });
+  }
+  const bundled = PathUtils.join(appdir, "lobster.png");
+  const icon = PathUtils.join(home, ".local", "share", "icons", "hicolor", "256x256", "apps", "lobster-browser.png");
+  if (!(await IOUtils.exists(bundled))) {
+    return;
+  }
+  const want = await IOUtils.read(bundled);
+  let have = null;
+  try {
+    have = await IOUtils.read(icon);
+  } catch (e) {
+    // No icon yet.
+  }
+  if (!have || have.length != want.length || have.some((b, i) => b != want[i])) {
+    await IOUtils.makeDirectory(PathUtils.parent(icon), { createAncestors: true, ignoreExisting: true });
+    await IOUtils.write(icon, want, { tmpPath: icon + ".tmp" });
+  }
+}
+
 this.lobster = class extends ExtensionAPI {
   getAPI(context) {
     return {
@@ -117,6 +159,7 @@ this.lobster = class extends ExtensionAPI {
         // so write (or refresh) that file to point at our copy. AppImages mount
         // at a new path on every launch, which is why this runs each start.
         async ensureHost() {
+          refreshDesktopEntry().catch(() => {});
           const exe = Services.dirsvc.get("GreBinD", Ci.nsIFile);
           exe.append(Services.appinfo.OS == "WINNT" ? "dsh.exe" : "dsh");
           if (!exe.exists()) {

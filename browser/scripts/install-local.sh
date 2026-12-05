@@ -27,7 +27,7 @@ Terminal=false
 Categories=Network;WebBrowser;
 MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
 StartupNotify=true
-StartupWMClass=lobster
+StartupWMClass=lobster-lobster
 Actions=new-window;new-private-window;
 
 [Desktop Action new-window]

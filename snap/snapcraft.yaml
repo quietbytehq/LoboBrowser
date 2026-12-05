@@ -1,6 +1,6 @@
 name: lobster-browser
 title: Lobster Browser
-version: '0.5.1'
+version: '0.5.2'
 summary: Fast, ad-free Firefox-based browser with a private AI agent
 description: |
   Lobster Browser is built on Firefox ESR with ad and tracker blocking on by
@@ -59,7 +59,7 @@ parts:
   lobster:
     plugin: dump
     # Built by browser/scripts/make-packages.sh (already includes Lobster's policies)
-    source: browser/release/lobster-0.5.1-linux-x86_64.tar.xz
+    source: browser/release/lobster-0.5.2-linux-x86_64.tar.xz
     stage-packages:
       - libdbus-glib-1-2
       - libasound2t64

@@ -288,6 +288,9 @@ pub enum Response {
     Models {
         provider: String,
         models: Vec<String>,
+        /// The model the setup wizard should preselect.
+        #[serde(default)]
+        suggested: String,
     },
     Settings {
         settings: Settings,

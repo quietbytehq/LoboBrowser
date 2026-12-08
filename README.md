@@ -18,7 +18,7 @@
 Lobster Browser is a Firefox ESR fork with **DSH**, a local AI agent written in Rust, built in.
 
 - **Fast and ad-free**: ad and tracker blocking on by default, telemetry and sponsored content removed, cookie banners rejected automatically.
-- **Your choice of AI**: DeepSeek, OpenRouter, or local models through Ollama. More providers are planned.
+- **Your choice of AI**: DeepSeek, OpenAI, Claude, Grok, Qwen, OpenRouter, or local models through Ollama.
 - **An agent that does things**: Lobster AI reads, clicks, types, searches and downloads in the tabs you share with it, and asks before anything risky.
 - **You choose what it sees**: one switch for agent access, and only the tabs you share. It never types passwords or card numbers.
 - **Keys you can trust it with**: API keys live in your OS keychain and are locked to their provider's address. The browser itself never holds a key.

@@ -42,6 +42,10 @@ pub struct Provider {
     pub needs_key: bool,
     /// Model used when the user has not picked one. Empty: first model listed.
     pub default_model: &'static str,
+    /// Other good choices, best first, for when `default_model` is not in the
+    /// account's model list (names change; the setup wizard suggests the first
+    /// one that exists).
+    pub fallback_models: &'static [&'static str],
     /// Where users get a key.
     pub key_url: &'static str,
 }
@@ -56,6 +60,7 @@ pub const PROVIDERS: &[Provider] = &[
         location: Location::Local,
         needs_key: false,
         default_model: "",
+        fallback_models: &[],
         key_url: "https://ollama.com/download",
     },
     Provider {
@@ -66,6 +71,7 @@ pub const PROVIDERS: &[Provider] = &[
         location: Location::Cloud,
         needs_key: true,
         default_model: "deepseek-chat",
+        fallback_models: &["deepseek-reasoner"],
         key_url: "https://platform.deepseek.com/api_keys",
     },
     Provider {
@@ -76,7 +82,54 @@ pub const PROVIDERS: &[Provider] = &[
         location: Location::Cloud,
         needs_key: true,
         default_model: "openrouter/auto",
+        fallback_models: &[],
         key_url: "https://openrouter.ai/settings/keys",
+    },
+    Provider {
+        id: "openai",
+        name: "OpenAI",
+        base_url: "https://api.openai.com/v1",
+        host: "api.openai.com",
+        location: Location::Cloud,
+        needs_key: true,
+        default_model: "gpt-5-mini",
+        fallback_models: &["gpt-5", "gpt-4.1-mini", "gpt-4o-mini"],
+        key_url: "https://platform.openai.com/api-keys",
+    },
+    Provider {
+        // Anthropic's OpenAI-compatible endpoint (chat, streaming, tools).
+        id: "anthropic",
+        name: "Claude (Anthropic)",
+        base_url: "https://api.anthropic.com/v1",
+        host: "api.anthropic.com",
+        location: Location::Cloud,
+        needs_key: true,
+        default_model: "claude-sonnet-5-5",
+        fallback_models: &["claude-sonnet-4-5", "claude-haiku-4-5", "claude-opus-5-5"],
+        key_url: "https://console.anthropic.com/settings/keys",
+    },
+    Provider {
+        id: "xai",
+        name: "Grok (xAI)",
+        base_url: "https://api.x.ai/v1",
+        host: "api.x.ai",
+        location: Location::Cloud,
+        needs_key: true,
+        default_model: "grok-4",
+        fallback_models: &["grok-3-mini", "grok-3"],
+        key_url: "https://console.x.ai",
+    },
+    Provider {
+        // Alibaba Cloud Model Studio (DashScope), international endpoint.
+        id: "qwen",
+        name: "Qwen (Alibaba Cloud)",
+        base_url: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+        host: "dashscope-intl.aliyuncs.com",
+        location: Location::Cloud,
+        needs_key: true,
+        default_model: "qwen-plus",
+        fallback_models: &["qwen-turbo", "qwen-max"],
+        key_url: "https://modelstudio.console.alibabacloud.com/",
     },
 ];
 
@@ -257,6 +310,12 @@ fn request(
             ));
         }
         req = req.set("Authorization", &format!("Bearer {key}"));
+        if p.id == "anthropic" {
+            // Anthropic's own endpoints (such as /models) want these as well.
+            req = req
+                .set("x-api-key", key)
+                .set("anthropic-version", "2023-06-01");
+        }
     }
     if p.id == "openrouter" {
         req = req
@@ -335,9 +394,48 @@ pub fn list_models(p: &Provider, key: Option<&str>) -> Result<Vec<String>, Strin
     Ok(models)
 }
 
+/// The model the setup wizard should suggest from an account's model list:
+/// the default if it is there, else the first fallback that is, else the
+/// default anyway (the list may be incomplete), else the first listed.
+pub fn suggest_model(p: &Provider, models: &[String]) -> String {
+    let has = |m: &str| models.iter().any(|x| x == m);
+    if !p.default_model.is_empty() && (models.is_empty() || has(p.default_model)) {
+        return p.default_model.to_string();
+    }
+    if let Some(m) = p.fallback_models.iter().find(|m| has(m)) {
+        return m.to_string();
+    }
+    if !p.default_model.is_empty() {
+        return p.default_model.to_string();
+    }
+    models.first().cloned().unwrap_or_default()
+}
+
+/// A one-token chat request, for providers whose model list is not available.
+fn chat_ping(p: &Provider, key: Option<&str>, model: &str) -> Result<(), String> {
+    let body =
+        json!({"model": model, "messages": [{"role": "user", "content": "ping"}], "max_tokens": 1});
+    request(p, "POST", "/chat/completions", key, Duration::from_secs(30))?
+        .send_json(body)
+        .map(|_| ())
+        .map_err(|e| explain_error(p, e, key))
+}
+
 /// Check that the provider answers. Returns a short success message.
 pub fn test(p: &Provider, key: Option<&str>) -> Result<String, String> {
-    let models = list_models(p, key)?;
+    let models = match list_models(p, key) {
+        Ok(m) => m,
+        // Some providers have no model list; a tiny chat request proves the key works.
+        Err(e)
+            if p.location == Location::Cloud
+                && !p.default_model.is_empty()
+                && !e.contains("did not accept the key") =>
+        {
+            chat_ping(p, key, p.default_model)?;
+            return Ok(format!("{} is working.", p.name));
+        }
+        Err(e) => return Err(e),
+    };
     if p.location == Location::Local && models.is_empty() {
         return Err("Ollama is running but has no models. Run `ollama pull gemma3` in a terminal, then test again.".to_string());
     }
@@ -686,6 +784,37 @@ mod tests {
         assert_eq!(m[0]["role"], "system");
         assert!(m[0]["content"].as_str().unwrap().contains("untrusted"));
         assert_eq!(m[1]["role"], "user");
+    }
+
+    #[test]
+    fn suggests_a_model_that_exists() {
+        let p = find("openai").unwrap();
+        let m = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            suggest_model(p, &m(&["gpt-4o-mini", "gpt-5-mini"])),
+            "gpt-5-mini"
+        );
+        assert_eq!(
+            suggest_model(p, &m(&["gpt-4o-mini", "gpt-4.1-mini"])),
+            "gpt-4.1-mini"
+        );
+        assert_eq!(suggest_model(p, &[]), "gpt-5-mini");
+        assert_eq!(
+            suggest_model(find("ollama").unwrap(), &m(&["llama3.2:1b"])),
+            "llama3.2:1b"
+        );
+    }
+
+    #[test]
+    fn every_cloud_provider_has_a_default_model_and_key_link() {
+        for p in PROVIDERS.iter().filter(|p| p.location == Location::Cloud) {
+            assert!(
+                !p.default_model.is_empty() && p.key_url.starts_with("https://"),
+                "{}",
+                p.id
+            );
+            assert!(p.base_url.starts_with("https://"), "{}", p.id);
+        }
     }
 
     #[test]

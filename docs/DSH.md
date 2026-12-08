@@ -16,8 +16,12 @@ DSH is the AI service of Lobster Browser, written in Rust (`dsh/`). Lobster AI i
 | Ollama | On this computer (`127.0.0.1:11434`) | none |
 | DeepSeek | Cloud (`api.deepseek.com`) | yes |
 | OpenRouter | Cloud (`openrouter.ai`) | yes |
+| OpenAI | Cloud (`api.openai.com`) | yes |
+| Claude (Anthropic) | Cloud (`api.anthropic.com`, OpenAI-compatible endpoint) | yes |
+| Grok (xAI) | Cloud (`api.x.ai`) | yes |
+| Qwen (Alibaba Cloud Model Studio) | Cloud (`dashscope-intl.aliyuncs.com`, international) | yes |
 
-All three use the OpenAI-compatible chat API, so one streaming client covers them.
+All of them use the OpenAI-compatible chat API, so one streaming client covers them.
 
 ## Keys
 
@@ -93,3 +97,7 @@ cargo build --release
 ```
 
 `DSH_VAULT=memory` keeps keys in memory only (for tests); `DSH_CONFIG_DIR` moves the settings file.
+
+### Adding a provider
+
+Providers are listed in `dsh/crates/router/src/lib.rs` (`PROVIDERS`): an id, a name, the API base URL, the **one host its key may be sent to**, a default model with a few fallbacks, and the page where users get a key. The setup wizard, the privacy gateway and daily limits pick a new provider up automatically. The wizard suggests the default model, or the first fallback the account actually has.

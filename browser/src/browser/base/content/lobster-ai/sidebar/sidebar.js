@@ -274,6 +274,10 @@ async function saveAndTestKey() {
         o.value = v;
         return o;
       }));
+      // Preselect a model this account really has, unless one was already chosen.
+      const p = providerInfo(provider);
+      const input = $("cloud-model");
+      if (m.suggested && (!input.value || input.value === p.default_model)) input.value = m.suggested;
       $("cloud-model-label").hidden = false;
       $("cloud-next").hidden = false;
     }

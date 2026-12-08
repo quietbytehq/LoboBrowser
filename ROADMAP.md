@@ -60,7 +60,7 @@ Each phase ends in a tagged GitHub release. Estimates are rough, part-time.
 - [x] What was removed is shown with each message; a "Try it" preview in Privacy & limits
 - [x] Per-provider daily token caps with an 80% warning and a hard stop; usage panel (last 7 days)
 - [ ] Audit log; optional master PIN; encrypted key export
-- [ ] More providers: Qwen, OpenAI, Claude, Grok
+- [x] More providers: Qwen, OpenAI, Claude, Grok (v0.6)
 
 **Gate:** a test page full of fake personal data is summarised with all of it removed; caps stop requests at their limit.
 

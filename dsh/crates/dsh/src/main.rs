@@ -520,6 +520,7 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
                     {
                         Ok(models) => Response::Models {
                             provider: p.id.to_string(),
+                            suggested: router::suggest_model(p, &models),
                             models,
                         },
                         Err(m) => error(None, m),

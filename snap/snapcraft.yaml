@@ -1,6 +1,6 @@
 name: lobster-browser
 title: Lobster Browser
-version: '0.5.2'
+version: '0.6.0'
 summary: Fast, ad-free Firefox-based browser with a private AI agent
 description: |
   Lobster Browser is built on Firefox ESR with ad and tracker blocking on by
@@ -9,7 +9,7 @@ description: |
 
   Lobster AI, in the sidebar, answers questions about pages and can act as an
   agent in the tabs you share with it, using a local model (Ollama) or your own
-  DeepSeek or OpenRouter key. Personal data is removed before anything goes to a
+  DeepSeek, OpenAI, Claude, Grok, Qwen or OpenRouter key. Personal data is removed before anything goes to a
   cloud provider, and daily limits cap what you spend. API keys are kept in your
   system keychain: connect it with
     sudo snap connect lobster-browser:password-manager-service
@@ -67,7 +67,7 @@ parts:
   lobster:
     plugin: dump
     # Built by browser/scripts/make-packages.sh (already includes Lobster's policies)
-    source: browser/release/lobster-0.5.2-linux-x86_64.tar.xz
+    source: browser/release/lobster-0.6.0-linux-x86_64.tar.xz
     stage-packages:
       - libdbus-glib-1-2
       - libasound2t64

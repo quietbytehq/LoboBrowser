@@ -54,9 +54,14 @@ if [ ! -x "$TOOL" ]; then
   curl -fsSL -o "$TOOL" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
   chmod +x "$TOOL"
 fi
+# appimagetool's own runtime download fails on GitHub's redirects, so fetch it with curl -L once.
+RUNTIME="$TOOLS/runtime-x86_64"
+if [ ! -s "$RUNTIME" ]; then
+  curl -fsSL -o "$RUNTIME" https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
+fi
 APP="$OUT/Lobster_Browser-$VER-x86_64.AppImage"
 # Update information lets AppImageUpdate fetch only the changed parts of new releases.
-ARCH=x86_64 "$TOOL" --appimage-extract-and-run \
+ARCH=x86_64 "$TOOL" --appimage-extract-and-run --runtime-file "$RUNTIME" \
   -u "gh-releases-zsync|quietbytehq|LoboBrowser|latest|Lobster_Browser-*-x86_64.AppImage.zsync" \
   "$APPDIR" "$APP"
 [ -f "$(basename "$APP").zsync" ] && mv "$(basename "$APP").zsync" "$OUT/"

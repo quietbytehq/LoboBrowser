@@ -13,7 +13,16 @@ ac_add_options --enable-optimize
 # sccache disabled for the first build; re-enable once it is installed
 # ac_add_options --with-ccache=sccache
 ac_add_options --disable-debug
-ac_add_options --enable-updater
+# Lighter build (v0.7): Lobster updates itself through DSH (signed, see docs/UPDATES.md),
+# so Mozilla's updater is not needed; crash reports go nowhere, so no crash reporter;
+# Firefox's on-device AI (ONNX runtime, 10 MB) is turned off in prefs, so not shipped;
+# no test programs; strip what is installed.
+ac_add_options --disable-updater
+ac_add_options --disable-crashreporter
+ac_add_options --without-onnx-runtime
+ac_add_options --disable-tests
+ac_add_options --enable-strip
+ac_add_options --enable-install-strip
 
 # Disable telemetry and tracking
 mk_add_options MOZ_TELEMETRY_REPORTING=

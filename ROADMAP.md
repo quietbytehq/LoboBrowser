@@ -24,6 +24,7 @@ Each phase ends in a tagged GitHub release. Estimates are rough, part-time.
 - [x] uBlock Origin bundled and on by default (per-site shield button: uBlock's own toolbar button)
 - [x] Remove telemetry, Pocket, sponsored content, Firefox's AI chatbot sidebar
 - [x] Tuned performance settings; unload inactive tabs
+- [x] Lighter build (v0.7): no Mozilla updater, crash reporter, test programs or on-device AI runtime; fewer idle processes; measured with `scripts/measure.sh`
 - [x] Search: Google (normal), DuckDuckGo (private), plus Brave Search, Startpage (SearXNG: add your own instance)
 - [x] Linux tarball and AppImage
 
@@ -67,7 +68,8 @@ Each phase ends in a tagged GitHub release. Estimates are rough, part-time.
 ## Phase 4 — Agent (v0.6, 5–8 weeks)
 
 - [x] Web agent: read, fill and click, with approval before each submit or send (v0.3)
-- [ ] Background task tabs; compare answers from several models
+- [x] Compare answers from up to three models side by side (v0.7)
+- [ ] Background agent tasks while you keep chatting (the agent already opens its tabs in the background)
 - [ ] MCP support in DSH, starting with the REA reverse-engineering tools
 - [ ] Machine access levels: Off, Read-only, Ask every time, Trusted folders
 - [ ] Sandboxed commands (bubblewrap), stop button, full action log

@@ -179,3 +179,15 @@ h3 { font-size: 13px; margin: 16px 0 6px; }
 .privacy-note summary::-webkit-details-marker { display: none; }
 .privacy-note ul { margin: 4px 0 0; padding-inline-start: 18px; color: var(--muted); }
 .msg.notice { background: transparent; border: var(--border-w, 1px) solid var(--accent); color: var(--text); font-size: 12px; }
+
+/* Compare mode */
+.compare-slot { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 6px; margin: 6px 0; }
+.compare-slot select, .compare-slot input { width: 100%; min-width: 0; box-sizing: border-box; }
+.compare-group { display: flex; flex-direction: column; gap: 8px; }
+.compare-card { border: var(--border-w) solid var(--line); border-radius: 12px; padding: 6px; background: var(--panel); }
+.compare-card.kept { outline: 2px solid var(--accent); }
+.compare-card .msg { margin: 4px 0 0; max-width: none; }
+.compare-head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: 12px; }
+.compare-meta { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.compare-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.compare-actions button { font-size: 11.5px; padding: 3px 9px; }

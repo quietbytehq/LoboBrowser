@@ -6,7 +6,7 @@
  * messaging. API keys pass through here exactly once, on their way from the
  * key field to the keychain, and are never stored or shown by the browser. */
 
-/* globals renderMarkdown */
+/* globals renderMarkdown, renderCompareSlots, compareAsk, stopCompare */
 
 "use strict";
 
@@ -678,12 +678,14 @@ function setMode(m) {
   mode = m;
   for (const b of document.querySelectorAll(".mode button")) b.setAttribute("aria-pressed", String(b.dataset.mode === m));
   $("agent-panel").hidden = m !== "agent";
+  $("compare-panel").hidden = m !== "compare";
   $("use-page-row").hidden = m === "agent";
-  $("summarize-btn").hidden = m === "agent";
-  $("explain-btn").hidden = m === "agent";
+  $("summarize-btn").hidden = m !== "chat";
+  $("explain-btn").hidden = m !== "chat";
   $("prompt").placeholder = m === "agent"
     ? "Tell Lobster AI what to do, e.g. “Compare the laptops in my shared tabs”"
-    : "Ask Lobster AI…";
+    : m === "compare" ? "Ask all the chosen models…" : "Ask Lobster AI…";
+  if (m === "compare" && status) renderCompareSlots().catch(e => alertInLog(e.message));
 }
 
 // ---------------------------------------------------------------------------
@@ -760,6 +762,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!prompt) return;
     $("prompt").value = "";
     if (mode === "agent") runAgent(prompt);
+    else if (mode === "compare") compareAsk({ prompt, usePage: $("use-page").checked });
     else ask({ task: "ask", prompt, usePage: $("use-page").checked });
   });
   for (const b of document.querySelectorAll(".mode button")) {
@@ -774,6 +777,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   $("stop-btn").addEventListener("click", () => {
     if (typeof stopAgent === "function" && stopAgent()) return;
+    if (typeof stopCompare === "function" && stopCompare()) return;
     if (currentAsk && port) port.postMessage({ type: "cancel", id: currentAsk });
   });
 

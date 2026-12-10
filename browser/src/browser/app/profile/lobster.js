@@ -53,6 +53,22 @@ pref("dom.ipc.processCount", 4);
 pref("browser.sessionhistory.max_total_viewers", 2);
 pref("browser.sessionstore.max_tabs_undo", 10);
 pref("browser.sessionstore.max_windows_undo", 1);
+// Fewer spare content processes kept ready (Firefox default 3); each costs RAM
+// while idle. One is enough to keep new tabs quick.
+pref("dom.ipc.processPrelaunch.fission.number", 1);
+// Firefox's own on-device AI (link previews, smart tab groups, AI features in
+// add-ons): off. Lobster AI does this through DSH; the ML engine is a heavy
+// extra process. Page translation stays available (it only loads when used).
+pref("browser.ml.enable", false);
+pref("browser.ml.chat.page", false);
+pref("browser.ml.linkPreview.enabled", false);
+pref("browser.tabs.groups.smart.enabled", false);
+pref("browser.tabs.groups.smart.userEnabled", false);
+pref("extensions.ml.enabled", false);
+// No background fetching of add-on recommendations or region lookups.
+pref("extensions.getAddons.cache.enabled", false);
+pref("extensions.htmlaboutaddons.recommendations.enabled", false);
+pref("browser.region.update.enabled", false);
 // Background work: no crash-report prompts, no ping sending.
 pref("browser.tabs.crashReporting.sendReport", false);
 pref("browser.newtabpage.activity-stream.feeds.telemetry", false);

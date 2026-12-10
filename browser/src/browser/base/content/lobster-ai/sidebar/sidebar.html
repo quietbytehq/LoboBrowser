@@ -11,6 +11,7 @@
   <script src="markdown.js" defer></script>
   <script src="sidebar.js" defer></script>
   <script src="agent.js" defer></script>
+  <script src="compare.js" defer></script>
 </head>
 <body>
   <header>
@@ -126,6 +127,11 @@
     <div class="mode" role="group" aria-label="Mode">
       <button type="button" data-mode="chat">💬 Chat</button>
       <button type="button" data-mode="agent">⚡ Agent</button>
+      <button type="button" data-mode="compare">⚖ Compare</button>
+    </div>
+    <div id="compare-panel" class="agent-panel" hidden>
+      <p class="note">Ask up to three models the same question and see them side by side. The first answer is kept for follow-ups; you can keep another.</p>
+      <div id="compare-slots"></div>
     </div>
     <div id="agent-panel" class="agent-panel" hidden>
       <label class="switch-row"><input type="checkbox" id="agent-switch"> <strong>Tab access</strong></label>

@@ -151,6 +151,10 @@
     upd.setAttribute("label", "Check for updates…");
     upd.addEventListener("command", openUpdatePage);
     menu.append(upd);
+    const welcome = document.createXULElement("menuitem");
+    welcome.setAttribute("label", "Welcome and tips");
+    welcome.addEventListener("command", () => openTrustedLinkIn(BASE + "welcome.html", "tab"));
+    menu.append(welcome);
     menu.addEventListener("popupshowing", () => {
       for (const mi of menu.querySelectorAll("menuitem[type=radio]")) mi.setAttribute("checked", String(mi.dataset.theme === currentTheme()));
     });
@@ -183,6 +187,114 @@
 
 
   // ---------------------------------------------------------------------------
+  // "Lobster" in the ☰ app menu and under Tools in the menu bar, so the theme
+  // switch, Lobster AI and updates are easy to find (not only on right-click).
+  // ---------------------------------------------------------------------------
+  const GITHUB = "https://github.com/quietbytehq/LoboBrowser";
+  const lobsterActions = () => [
+    { label: "Lobster AI", key: "Alt+Shift+A", run: () => { try { SidebarController.toggle(AI_SIDEBAR); } catch (e) { console.error("Lobster AI:", e); } } },
+    "-",
+    ...Object.entries(THEMES).map(([theme, label]) => ({ label, theme, run: () => Services.prefs.setStringPref("lobster.theme", theme) })),
+    "-",
+    { label: "Check for updates…", run: openUpdatePage },
+    { label: "Welcome and tips", run: () => openTrustedLinkIn(BASE + "welcome.html", "tab") },
+    { label: "Lobster on GitHub", run: () => openTrustedLinkIn(GITHUB, "tab") },
+  ];
+
+  // ☰ menu: a "Lobster" button that slides to its own page, like "More tools".
+  function buildLobsterView(multiView) {
+    let view = document.getElementById("PanelUI-lobster");
+    if (view) return view;
+    view = document.createXULElement("panelview");
+    view.id = "PanelUI-lobster";
+    view.className = "PanelUI-subView";
+    view.setAttribute("title", "Lobster");
+    const body = document.createXULElement("vbox");
+    body.className = "panel-subview-body";
+    for (const a of lobsterActions()) {
+      if (a === "-") {
+        body.append(document.createXULElement("toolbarseparator"));
+        continue;
+      }
+      const b = document.createXULElement("toolbarbutton");
+      b.className = "subviewbutton";
+      b.setAttribute("label", a.theme ? "Theme: " + a.label : a.label);
+      if (a.key) b.setAttribute("shortcut", a.key);
+      if (a.theme) {
+        b.setAttribute("type", "checkbox");
+        b.dataset.theme = a.theme;
+      }
+      b.addEventListener("command", () => {
+        PanelUI.hide();
+        a.run();
+      });
+      body.append(b);
+    }
+    view.append(body);
+    view.addEventListener("ViewShowing", () => {
+      for (const b of view.querySelectorAll("[data-theme]")) b.toggleAttribute("checked", b.dataset.theme === currentTheme());
+    });
+    multiView.append(view);
+    return view;
+  }
+
+  function addAppMenuEntry(mainView) {
+    if (mainView.querySelector("#appMenu-lobster-button")) return;
+    const settings = mainView.querySelector("#appMenu-settings-button");
+    const body = mainView.querySelector(".panel-subview-body");
+    if (!body) return;
+    const btn = document.createXULElement("toolbarbutton");
+    btn.id = "appMenu-lobster-button";
+    btn.className = "subviewbutton subviewbutton-nav";
+    btn.setAttribute("label", "Lobster");
+    btn.setAttribute("closemenu", "none");
+    btn.addEventListener("command", () => {
+      buildLobsterView(mainView.closest("panelmultiview"));
+      PanelUI.showSubView("PanelUI-lobster", btn);
+    });
+    if (settings) settings.before(btn);
+    else body.append(btn);
+  }
+
+  // The ☰ menu is built the first time it opens, so add the entry then.
+  window.addEventListener("ViewShowing", e => {
+    if (e.target.id === "appMenu-mainView") {
+      try { addAppMenuEntry(e.target); } catch (err) { console.error("Lobster menu:", err); }
+    }
+  });
+
+  // Menu bar (Alt): Tools > Lobster.
+  function addToolsMenu() {
+    const tools = document.getElementById("menu_ToolsPopup");
+    if (!tools || document.getElementById("tools-lobster-menu")) return;
+    const menu = document.createXULElement("menu");
+    menu.id = "tools-lobster-menu";
+    menu.setAttribute("label", "Lobster");
+    const popup = document.createXULElement("menupopup");
+    for (const a of lobsterActions()) {
+      if (a === "-") {
+        popup.append(document.createXULElement("menuseparator"));
+        continue;
+      }
+      const mi = document.createXULElement("menuitem");
+      mi.setAttribute("label", a.theme ? "Theme: " + a.label : a.label);
+      if (a.key) mi.setAttribute("acceltext", a.key);
+      if (a.theme) {
+        mi.setAttribute("type", "radio");
+        mi.setAttribute("name", "lobster-tools-theme");
+        mi.dataset.theme = a.theme;
+      }
+      mi.addEventListener("command", a.run);
+      popup.append(mi);
+    }
+    popup.addEventListener("popupshowing", () => {
+      for (const mi of popup.querySelectorAll("[data-theme]")) mi.setAttribute("checked", String(mi.dataset.theme === currentTheme()));
+    });
+    menu.append(popup);
+    tools.prepend(menu, document.createXULElement("menuseparator"));
+  }
+
+  // ---------------------------------------------------------------------------
   // Updates are handled by the Lobster AI add-on and DSH (signed, one click).
   // This opens its update page for "Check for updates…" on the logo menu.
   // ---------------------------------------------------------------------------
@@ -198,6 +310,9 @@
 
   window.addEventListener("load", () => {
     // gBrowser is ready after the window's delayed startup begins.
-    setTimeout(() => { try { addThrobber(); } catch (e) { console.error("Lobster throbber:", e); } }, 0);
+    setTimeout(() => {
+      try { addThrobber(); } catch (e) { console.error("Lobster throbber:", e); }
+      try { addToolsMenu(); } catch (e) { console.error("Lobster menu:", e); }
+    }, 0);
   }, { once: true });
 })();

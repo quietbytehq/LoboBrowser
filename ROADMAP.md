@@ -24,7 +24,7 @@ Each phase ends in a tagged GitHub release. Estimates are rough, part-time.
 - [x] uBlock Origin bundled and on by default (per-site shield button: uBlock's own toolbar button)
 - [x] Remove telemetry, Pocket, sponsored content, Firefox's AI chatbot sidebar
 - [x] Tuned performance settings; unload inactive tabs
-- [x] Lighter build (v0.7): no Mozilla updater, crash reporter, test programs or on-device AI runtime; fewer idle processes; measured with `scripts/measure.sh`
+- [x] Lighter build (v0.7): no Mozilla updater, crash reporter or on-device AI runtime; uBlock without its two privacy lists (strict tracking protection covers them); fewer idle processes; measured with `scripts/measure.sh`
 - [x] Search: Google (normal), DuckDuckGo (private), plus Brave Search, Startpage (SearXNG: add your own instance)
 - [x] Linux tarball and AppImage
 

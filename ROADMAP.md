@@ -60,7 +60,8 @@ Each phase ends in a tagged GitHub release. Estimates are rough, part-time.
 - [ ] Optional Full mode via a Presidio add-on
 - [x] What was removed is shown with each message; a "Try it" preview in Privacy & limits
 - [x] Per-provider daily token caps with an 80% warning and a hard stop; usage panel (last 7 days)
-- [ ] Audit log; optional master PIN; encrypted key export
+- [x] Audit log: every AI request (provider, model, tokens, items removed; no content), in 📜 Activity (v0.8)
+- [ ] Optional master PIN; encrypted key export (v0.9)
 - [x] More providers: Qwen, OpenAI, Claude, Grok (v0.6)
 
 **Gate:** a test page full of fake personal data is summarised with all of it removed; caps stop requests at their limit.
@@ -72,9 +73,11 @@ Each phase ends in a tagged GitHub release. Estimates are rough, part-time.
 - [ ] Background agent tasks while you keep chatting (the agent already opens its tabs in the background)
 - [ ] MCP support in DSH, starting with the REA reverse-engineering tools
 - [ ] Machine access levels: Off, Read-only, Ask every time, Trusted folders
-- [ ] Sandboxed commands (bubblewrap), stop button, full action log
-- [ ] Throbber states: acting, waiting for approval
-- [ ] Prompt-injection test pages, all passing
+- [x] Full action log of the agent, with export (v0.8)
+- [ ] Sandboxed commands (bubblewrap) with a stop button (v0.10)
+- [x] Throbber states: acting, waiting for approval (v0.8)
+- [x] Prompt-injection defences: hidden text not read, tool results marked as untrusted, injection warnings, data-in-address guard (v0.8)
+- [ ] Prompt-injection test pages (`browser/tests/agent-injection`), all passing with real models
 
 **Gate:** 10 sample tasks done correctly; every injection test page passed.
 

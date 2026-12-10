@@ -12,11 +12,13 @@
   <script src="sidebar.js" defer></script>
   <script src="agent.js" defer></script>
   <script src="compare.js" defer></script>
+  <script src="activity.js" defer></script>
 </head>
 <body>
   <header>
     <button id="model-chip" class="chip" hidden title="Change the model"></button>
     <span class="spacer"></span>
+    <button id="activity-btn" class="icon-btn" title="Activity: what Lobster AI did" aria-label="Activity">📜</button>
     <button id="privacy-btn" class="icon-btn" title="Privacy &amp; limits" aria-label="Privacy and limits">🛡</button>
     <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings">⚙</button>
   </header>
@@ -119,6 +121,24 @@
     <div class="row">
       <button id="privacy-close" class="ghost" type="button">Back</button>
       <button id="privacy-save" class="primary" type="button">Save</button>
+    </div>
+  </section>
+
+  <!-- Activity -->
+  <section id="activity" class="panel" hidden>
+    <h2>Activity</h2>
+    <p class="note">Everything Lobster AI did, kept only on this computer. No prompts, pages or answers are stored here.</p>
+    <h3>Agent actions</h3>
+    <div class="table-wrap"><table id="activity-actions" class="usage activity"></table></div>
+    <h3>AI requests</h3>
+    <p class="note">Each request sent to a model. 🛡 = private items replaced before sending.</p>
+    <div class="table-wrap"><table id="activity-requests" class="usage activity"></table></div>
+    <div class="status" id="activity-status" hidden></div>
+    <div class="row">
+      <button id="activity-close" class="ghost" type="button">Back</button>
+      <button id="activity-refresh" class="ghost" type="button">Refresh</button>
+      <button id="activity-export" type="button">Export…</button>
+      <button id="activity-clear" class="ghost" type="button">Clear</button>
     </div>
   </section>
 

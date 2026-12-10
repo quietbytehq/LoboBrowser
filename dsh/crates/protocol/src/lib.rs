@@ -133,6 +133,13 @@ pub enum Request {
     GetUsage,
     /// Show what the privacy gateway would remove from a piece of text.
     PrivacyPreview { text: String },
+    /// The newest entries of the AI request log (no prompts or answers in it).
+    GetAudit {
+        #[serde(default)]
+        limit: usize,
+    },
+    /// Empty the AI request log.
+    ClearAudit,
     /// Ask a model. Answers stream back as `Delta` messages, then `Done`.
     Ask {
         id: String,
@@ -189,6 +196,30 @@ pub struct Removed {
     pub placeholder: String,
     /// A masked hint of the original, for example `f•••@gmail.com`.
     pub preview: String,
+}
+
+/// One line of the AI request log: who was asked what kind of question and
+/// what it cost. Never the prompt, the page or the answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct AuditEntry {
+    /// UTC, `YYYY-MM-DDTHH:MM:SSZ`.
+    pub time: String,
+    /// `ask` (chat, summarise, explain, compare) or `agent` (one agent step).
+    pub kind: String,
+    pub provider: String,
+    #[serde(default)]
+    pub model: String,
+    /// `cloud` or `local`.
+    #[serde(default)]
+    pub location: String,
+    /// Tokens used (cloud providers; 0 when unknown).
+    #[serde(default)]
+    pub tokens: u64,
+    /// Items the privacy gateway replaced before sending.
+    #[serde(default)]
+    pub removed: u32,
+    /// `ok`, `stopped`, or `error: …`.
+    pub outcome: String,
 }
 
 /// Tokens spent with one provider on one day.
@@ -324,6 +355,10 @@ pub enum Response {
         today: String,
         days: BTreeMap<String, BTreeMap<String, Spend>>,
         caps: BTreeMap<String, u64>,
+    },
+    /// AI request log, newest last.
+    Audit {
+        entries: Vec<AuditEntry>,
     },
     /// Result of an `UpdateCheck`.
     UpdateInfo(UpdateInfo),

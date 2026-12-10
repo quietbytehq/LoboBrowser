@@ -2,7 +2,7 @@ diff --git a/browser/base/jar.mn b/browser/base/jar.mn
 index 416391b3ec..3007c68f98 100644
 --- a/browser/base/jar.mn
 +++ b/browser/base/jar.mn
-@@ -47,6 +47,30 @@ browser.jar:
+@@ -47,6 +47,31 @@ browser.jar:
          content/browser/browser-gestureSupport.js           (content/browser-gestureSupport.js)
          content/browser/browser-init.js                     (content/browser-init.js)
          content/browser/browser-main.js                     (content/browser-main.js)
@@ -27,6 +27,7 @@ index 416391b3ec..3007c68f98 100644
 +        builtin-addons/lobster-ai/sidebar/markdown.js (content/lobster-ai/sidebar/markdown.js)
 +        builtin-addons/lobster-ai/sidebar/agent.js (content/lobster-ai/sidebar/agent.js)
 +        builtin-addons/lobster-ai/sidebar/compare.js (content/lobster-ai/sidebar/compare.js)
++        builtin-addons/lobster-ai/sidebar/activity.js (content/lobster-ai/sidebar/activity.js)
 +        builtin-addons/lobster-ai/update/update.html (content/lobster-ai/update/update.html)
 +        builtin-addons/lobster-ai/update/update.css (content/lobster-ai/update/update.css)
 +        builtin-addons/lobster-ai/update/update.js (content/lobster-ai/update/update.js)

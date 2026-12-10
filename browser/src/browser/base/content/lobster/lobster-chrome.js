@@ -126,7 +126,7 @@
     const refresh = () => {
       const busy = !!gBrowser.selectedTab?.hasAttribute("busy");
       item.toggleAttribute("busy", busy);
-      setOrbit(busy || item.getAttribute("ai") === "thinking");
+      setOrbit(busy || ["thinking", "acting"].includes(item.getAttribute("ai")));
     };
     gBrowser.tabContainer.addEventListener("TabAttrModified", e => {
       if (e.target === gBrowser.selectedTab && e.detail?.changed?.includes("busy")) refresh();
@@ -171,7 +171,7 @@
       clearTimeout(aiTimer);
       if (state === "idle") item.removeAttribute("ai");
       else item.setAttribute("ai", state);
-      item.setAttribute("tooltiptext", { thinking: "Lobster AI is thinking…", error: "Lobster AI ran into a problem" }[state] || "Lobster AI (Alt+Shift+A)");
+      item.setAttribute("tooltiptext", { thinking: "Lobster AI is thinking…", acting: "Lobster AI is working in a shared tab…", waiting: "Lobster AI is waiting for your OK (see the sidebar)", error: "Lobster AI ran into a problem" }[state] || "Lobster AI (Alt+Shift+A)");
       if (state === "done" || state === "error") {
         aiTimer = setTimeout(() => {
           item.removeAttribute("ai");

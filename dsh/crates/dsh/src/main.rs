@@ -15,8 +15,8 @@
 
 use dsh_gateway::{clean_terms, estimate_tokens, DailyCap, Scrubber, UsageBook};
 use dsh_protocol::{
-    read_message, write_message, Page, PrivacyLevel, ProviderStatus, Request, Response, Settings,
-    Task, ToolCall, Turn, UsageNote,
+    read_message, write_message, AuditEntry, Page, PrivacyLevel, ProviderStatus, Request, Response,
+    Settings, Task, ToolCall, Turn, UsageNote,
 };
 use dsh_router as router;
 use dsh_vault::{Vault, Zeroizing};
@@ -111,6 +111,72 @@ fn save_usage(b: &UsageBook) -> io::Result<()> {
     write_private("usage.json", &serde_json::to_vec(b)?)
 }
 
+// ---------- AI request log (`audit.jsonl`, one JSON line per request) ----------
+
+const AUDIT_KEEP: usize = 1000;
+
+fn append_audit(e: &AuditEntry) {
+    let Some(dir) = config_dir() else { return };
+    let path = dir.join("audit.jsonl");
+    let Ok(line) = serde_json::to_string(e) else {
+        return;
+    };
+    let _ = std::fs::create_dir_all(&dir);
+    let mut opts = std::fs::OpenOptions::new();
+    opts.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    if let Ok(mut f) = opts.open(&path) {
+        let _ = writeln!(f, "{line}");
+    }
+    // Keep the file small: when it doubles, keep the newest entries.
+    if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > 400_000 {
+        let kept = load_audit(AUDIT_KEEP);
+        let body: String = kept
+            .iter()
+            .filter_map(|e| serde_json::to_string(e).ok())
+            .map(|l| l + "\n")
+            .collect();
+        let _ = write_private("audit.jsonl", body.as_bytes());
+    }
+}
+
+/// The newest `limit` entries (all if 0), oldest first. Bad lines are skipped.
+fn load_audit(limit: usize) -> Vec<AuditEntry> {
+    let body = config_dir()
+        .and_then(|d| std::fs::read_to_string(d.join("audit.jsonl")).ok())
+        .unwrap_or_default();
+    let all: Vec<AuditEntry> = body
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect();
+    let skip = if limit == 0 {
+        0
+    } else {
+        all.len().saturating_sub(limit)
+    };
+    all.into_iter().skip(skip).collect()
+}
+
+/// Now in UTC, `YYYY-MM-DDTHH:MM:SSZ`.
+fn now_utc() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let t = secs % 86_400;
+    format!(
+        "{}T{:02}:{:02}:{:02}Z",
+        utc_date(),
+        t / 3600,
+        (t / 60) % 60,
+        t % 60
+    )
+}
+
 /// Today's date in local time, `YYYY-MM-DD`; daily limits reset at local midnight.
 fn today() -> String {
     #[cfg(unix)]
@@ -194,6 +260,7 @@ enum Job {
     },
 }
 
+#[allow(clippy::too_many_arguments)]
 /// Run one model request: privacy gateway, daily limit, streaming, putting
 /// originals back, and recording token use. Returns `(cancelled, tool calls, usage)`.
 fn run_job(
@@ -204,11 +271,18 @@ fn run_job(
     model: &str,
     job: Job,
     cancel: &AtomicBool,
+    audit: &mut AuditEntry,
 ) -> Result<(bool, Vec<ToolCall>, Option<UsageNote>), String> {
     let p = router::find(provider).ok_or_else(|| format!("unknown provider {provider}"))?;
+    audit.location = match p.location {
+        router::Location::Cloud => "cloud",
+        _ => "local",
+    }
+    .to_string();
     let key = key_for(state, p)?;
     let key = key.as_ref().map(|k| k.as_str());
     let model = router::pick_model(p, model, key)?;
+    audit.model = model.clone();
     let settings = load_settings();
     #[allow(unused_mut)]
     let mut cloud = p.location == router::Location::Cloud;
@@ -240,6 +314,7 @@ fn run_job(
             scrubber.scrub_json(m);
         }
         let removed = scrubber.removed();
+        audit.removed = removed.len() as u32;
         if !removed.is_empty() {
             send(
                 out,
@@ -394,9 +469,31 @@ fn start_job(state: &Arc<State>, out: &Out, id: String, provider: String, model:
         running.insert(id.clone(), cancel.clone());
     }
     let (state, out) = (state.clone(), out.clone());
+    let mut audit = AuditEntry {
+        time: now_utc(),
+        kind: match job {
+            Job::Ask { .. } => "ask",
+            Job::Agent { .. } => "agent",
+        }
+        .to_string(),
+        provider: provider.clone(),
+        model: model.clone(),
+        ..Default::default()
+    };
     thread::spawn(move || {
-        let result = run_job(&state, &out, &id, &provider, &model, job, &cancel);
+        let result = run_job(
+            &state, &out, &id, &provider, &model, job, &cancel, &mut audit,
+        );
         state.running.lock().unwrap().remove(&id);
+        audit.outcome = match &result {
+            Ok((true, _, _)) => "stopped".to_string(),
+            Ok(_) => "ok".to_string(),
+            Err(m) => format!("error: {}", m.chars().take(120).collect::<String>()),
+        };
+        if let Ok((_, _, Some(u))) = &result {
+            audit.tokens = u.tokens;
+        }
+        append_audit(&audit);
         match result {
             Ok((cancelled, calls, usage)) => {
                 if !calls.is_empty() && !cancelled {
@@ -574,6 +671,27 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
                 }
                 Some(_) => error(None, "Models on this computer are free and have no limit"),
                 None => error(None, format!("unknown provider {provider}")),
+            };
+            send(out, &reply);
+        }
+        Request::GetAudit { limit } => {
+            send(
+                out,
+                &Response::Audit {
+                    entries: load_audit(if limit == 0 {
+                        200
+                    } else {
+                        limit.min(AUDIT_KEEP)
+                    }),
+                },
+            );
+        }
+        Request::ClearAudit => {
+            let reply = match write_private("audit.jsonl", b"") {
+                Ok(()) => Response::Audit {
+                    entries: Vec::new(),
+                },
+                Err(e) => error(None, format!("could not clear the log: {e}")),
             };
             send(out, &reply);
         }

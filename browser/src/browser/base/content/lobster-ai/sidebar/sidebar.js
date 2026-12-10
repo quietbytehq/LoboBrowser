@@ -6,7 +6,7 @@
  * messaging. API keys pass through here exactly once, on their way from the
  * key field to the keychain, and are never stored or shown by the browser. */
 
-/* globals renderMarkdown, renderCompareSlots, compareAsk, stopCompare */
+/* globals renderMarkdown, renderCompareSlots, compareAsk, stopCompare, renderActivity */
 
 "use strict";
 
@@ -119,7 +119,7 @@ let settings = null;
 const wiz = { mode: null, provider: null, model: "" };
 
 function show(view) {
-  for (const id of ["no-dsh", "wizard", "chat", "privacy"]) $(id).hidden = id !== view;
+  for (const id of ["no-dsh", "wizard", "chat", "privacy", "activity"]) $(id).hidden = id !== view;
   $("model-chip").hidden = view !== "chat";
 }
 

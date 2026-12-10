@@ -45,6 +45,12 @@
 #lobster-throbber:is([busy], [ai="thinking"]) > .lt-logo { animation: lt-bob 1.4s ease-in-out infinite; }
 #lobster-throbber[ai="thinking"] { --lt-glow: rgba(155, 140, 255, 0.75); }
 #lobster-throbber[ai="thinking"] > .lt-orbit { filter: hue-rotate(205deg) saturate(1.4); }
+/* Agent doing something in a tab: amber, orbit spinning. Waiting for the user's Allow: gold, slow pulse. */
+#lobster-throbber[ai="acting"] > .lt-orbit { display: block; filter: hue-rotate(160deg) saturate(1.6); }
+#lobster-throbber[ai="acting"] { --lt-glow: rgba(255, 170, 40, 0.8); }
+#lobster-throbber[ai="acting"] > .lt-glow { animation: lt-pulse 0.9s ease-in-out infinite; }
+#lobster-throbber[ai="waiting"] { --lt-glow: rgba(255, 214, 0, 0.9); }
+#lobster-throbber[ai="waiting"] > .lt-glow { animation: lt-pulse 2.2s ease-in-out infinite; }
 #lobster-throbber[ai="done"] { --lt-glow: rgba(47, 191, 113, 0.8); }
 #lobster-throbber[ai="error"] { --lt-glow: rgba(229, 72, 77, 0.85); }
 #lobster-throbber:is([ai="done"], [ai="error"]) > .lt-glow { animation: lt-flash 1.2s ease-out 2; }

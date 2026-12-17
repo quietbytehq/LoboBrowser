@@ -10,4 +10,4 @@ repository.workspace = true
 dsh-protocol = { path = "../protocol" }
 dsh-vault = { path = "../vault" }
 serde_json = { workspace = true }
-ureq = { version = "2", features = ["json"] }
+ureq = { version = "3", features = ["json"] }

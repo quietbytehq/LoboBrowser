@@ -5,6 +5,8 @@
 //! and only hands a key out for its own provider's domain (see
 //! [`host_allowed`]).
 
+pub mod backup;
+
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Mutex;

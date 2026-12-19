@@ -140,6 +140,21 @@ pub enum Request {
     },
     /// Empty the AI request log.
     ClearAudit,
+    /// Encrypt all saved API keys with a passphrase (backup file contents come back).
+    ExportKeys { passphrase: String },
+    /// Restore API keys from a backup file made by `ExportKeys`.
+    ImportKeys { data: String, passphrase: String },
+    /// Set, change or remove (empty `new`) the PIN that locks Lobster AI.
+    SetPin {
+        #[serde(default)]
+        current: String,
+        #[serde(default)]
+        new: String,
+    },
+    /// Unlock Lobster AI with the PIN for this session.
+    Unlock { pin: String },
+    /// Lock Lobster AI again now.
+    Lock,
     /// Ask a model. Answers stream back as `Delta` messages, then `Done`.
     Ask {
         id: String,
@@ -303,6 +318,26 @@ pub enum Response {
         version: String,
         providers: Vec<ProviderStatus>,
         settings: Settings,
+        /// A PIN is set.
+        #[serde(default)]
+        pin_set: bool,
+        /// A PIN is set and has not been entered in this session.
+        #[serde(default)]
+        locked: bool,
+    },
+    /// A key backup: the encrypted file's contents.
+    KeysExported {
+        data: String,
+        count: u32,
+    },
+    /// Keys restored from a backup.
+    KeysImported {
+        providers: Vec<String>,
+    },
+    /// Lock state after `SetPin`, `Unlock` or `Lock`.
+    LockState {
+        pin_set: bool,
+        locked: bool,
     },
     KeySaved {
         provider: String,

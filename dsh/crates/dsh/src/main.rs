@@ -19,6 +19,7 @@ use dsh_protocol::{
     Settings, Task, ToolCall, Turn, UsageNote,
 };
 use dsh_router as router;
+use dsh_vault::backup as vault_backup;
 use dsh_vault::{Vault, Zeroizing};
 use std::collections::HashMap;
 use std::io::{self, Write};
@@ -109,6 +110,84 @@ fn load_usage() -> UsageBook {
 
 fn save_usage(b: &UsageBook) -> io::Result<()> {
     write_private("usage.json", &serde_json::to_vec(b)?)
+}
+
+// ---------- PIN lock (`pin.json`: Argon2id hash and wrong-guess counter) ----------
+
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+struct PinFile {
+    hash: String,
+    #[serde(default)]
+    failures: u32,
+    /// Unix seconds before which no guess is accepted.
+    #[serde(default)]
+    wait_until: u64,
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn load_pin() -> Option<PinFile> {
+    config_dir()
+        .and_then(|d| std::fs::read(d.join("pin.json")).ok())
+        .and_then(|b| serde_json::from_slice::<PinFile>(&b).ok())
+        .filter(|p| !p.hash.is_empty())
+}
+
+fn save_pin(p: &PinFile) -> io::Result<()> {
+    write_private("pin.json", &serde_json::to_vec(p)?)
+}
+
+fn is_locked(state: &State) -> bool {
+    !state.unlocked.load(Ordering::SeqCst) && load_pin().is_some()
+}
+
+/// Check a PIN guess. After 5 wrong guesses each further guess must wait,
+/// 30 s doubling up to an hour; the counter survives restarts.
+fn check_pin(pin: &str) -> Result<(), String> {
+    let Some(mut p) = load_pin() else {
+        return Ok(());
+    };
+    let now = unix_now();
+    if p.wait_until > now {
+        return Err(format!(
+            "Too many wrong PINs. Try again in {} s.",
+            p.wait_until - now
+        ));
+    }
+    if vault_backup::verify_pin(pin, &p.hash) {
+        if p.failures > 0 {
+            p.failures = 0;
+            p.wait_until = 0;
+            let _ = save_pin(&p);
+        }
+        return Ok(());
+    }
+    p.failures += 1;
+    if p.failures >= 5 {
+        let wait = 30u64 << (p.failures - 5).min(7);
+        p.wait_until = now + wait.min(3600);
+    }
+    let _ = save_pin(&p);
+    Err(if p.failures >= 5 {
+        format!(
+            "Wrong PIN. Wait {} s before trying again.",
+            p.wait_until - now
+        )
+    } else {
+        "Wrong PIN.".to_string()
+    })
+}
+
+fn lock_state(state: &State) -> Response {
+    Response::LockState {
+        pin_set: load_pin().is_some(),
+        locked: is_locked(state),
+    }
 }
 
 // ---------- AI request log (`audit.jsonl`, one JSON line per request) ----------
@@ -244,6 +323,8 @@ struct State {
     running: Mutex<HashMap<String, Arc<AtomicBool>>>,
     /// Serialises reads and writes of usage.json.
     usage: Mutex<()>,
+    /// The PIN was entered in this session (or no PIN is set).
+    unlocked: AtomicBool,
 }
 
 /// What a model request is for.
@@ -551,11 +632,125 @@ fn status(state: &State) -> Response {
         version: VERSION.to_string(),
         providers,
         settings: load_settings(),
+        pin_set: load_pin().is_some(),
+        locked: is_locked(state),
     }
 }
 
 fn handle(state: &Arc<State>, out: &Out, request: Request) {
+    // While locked, only the lock screen and updates work.
+    if is_locked(state)
+        && !matches!(
+            request,
+            Request::Ping
+                | Request::Status
+                | Request::Unlock { .. }
+                | Request::Lock
+                | Request::UpdateCheck
+                | Request::UpdateDownload { .. }
+                | Request::Cancel { .. }
+        )
+    {
+        let id = match &request {
+            Request::Ask { id, .. } | Request::Agent { id, .. } => Some(id.clone()),
+            _ => None,
+        };
+        send(
+            out,
+            &error(id, "Lobster AI is locked. Enter your PIN to continue."),
+        );
+        return;
+    }
     match request {
+        Request::Unlock { pin } => {
+            let reply = match check_pin(&pin) {
+                Ok(()) => {
+                    state.unlocked.store(true, Ordering::SeqCst);
+                    lock_state(state)
+                }
+                Err(m) => error(None, m),
+            };
+            send(out, &reply);
+        }
+        Request::Lock => {
+            state.unlocked.store(false, Ordering::SeqCst);
+            send(out, &lock_state(state));
+        }
+        Request::SetPin { current, new } => {
+            let reply = if load_pin().is_some() && check_pin(&current).is_err() {
+                error(None, "The current PIN is not right.")
+            } else if new.is_empty() {
+                let _ = config_dir().map(|d| std::fs::remove_file(d.join("pin.json")));
+                state.unlocked.store(true, Ordering::SeqCst);
+                lock_state(state)
+            } else if !vault_backup::pin_ok(&new) {
+                error(None, "A PIN needs 4 to 32 characters.")
+            } else {
+                match vault_backup::hash_pin(&new)
+                    .map_err(|e| e.to_string())
+                    .and_then(|hash| {
+                        save_pin(&PinFile {
+                            hash,
+                            ..Default::default()
+                        })
+                        .map_err(|e| e.to_string())
+                    }) {
+                    Ok(()) => {
+                        state.unlocked.store(true, Ordering::SeqCst);
+                        lock_state(state)
+                    }
+                    Err(e) => error(None, format!("could not save the PIN: {e}")),
+                }
+            };
+            send(out, &reply);
+        }
+        Request::ExportKeys { passphrase } => {
+            let mut keys = std::collections::BTreeMap::new();
+            for p in router::PROVIDERS.iter().filter(|p| p.needs_key) {
+                if let Ok(Some(k)) = state.vault.get(p.id) {
+                    keys.insert(p.id.to_string(), k);
+                }
+            }
+            let reply = if keys.is_empty() {
+                error(None, "There are no saved keys to back up.")
+            } else {
+                match vault_backup::export(&keys, &passphrase) {
+                    Ok(data) => Response::KeysExported {
+                        data,
+                        count: keys.len() as u32,
+                    },
+                    Err(e) => error(None, format!("Backup failed: {e}.")),
+                }
+            };
+            send(out, &reply);
+        }
+        Request::ImportKeys { data, passphrase } => {
+            let reply = match vault_backup::import(&data, &passphrase) {
+                Err(e) => error(None, format!("Restore failed: {e}.")),
+                Ok(keys) => {
+                    let mut done = Vec::new();
+                    let mut failed = Vec::new();
+                    for (id, key) in keys.iter() {
+                        match router::find(id).filter(|p| p.needs_key) {
+                            Some(p) => match state.vault.set(p.id, key.as_str()) {
+                                Ok(()) => done.push(p.id.to_string()),
+                                Err(e) => failed.push(format!("{}: {e}", p.name)),
+                            },
+                            None => failed.push(format!("{id}: unknown provider")),
+                        }
+                    }
+                    if done.is_empty() {
+                        error(
+                            None,
+                            format!("No key could be restored ({}).", failed.join("; ")),
+                        )
+                    } else {
+                        Response::KeysImported { providers: done }
+                    }
+                }
+            };
+            send(out, &reply);
+        }
         Request::Ping => send(
             out,
             &Response::Pong {
@@ -880,6 +1075,7 @@ fn serve() -> io::Result<()> {
         vault,
         running: Mutex::new(HashMap::new()),
         usage: Mutex::new(()),
+        unlocked: AtomicBool::new(load_pin().is_none()),
     });
     let out: Out = Arc::new(Mutex::new(io::stdout()));
     let stdin = io::stdin();

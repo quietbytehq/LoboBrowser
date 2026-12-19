@@ -9,5 +9,5 @@ repository.workspace = true
 [dependencies]
 dsh-protocol = { path = "../protocol" }
 serde_json = { workspace = true }
-ureq = { version = "2", features = ["json"] }
+ureq = { version = "3", features = ["json"] }
 minisign-verify = "0.3"

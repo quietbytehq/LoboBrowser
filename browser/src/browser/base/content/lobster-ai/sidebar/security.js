@@ -86,11 +86,11 @@ async function exportKeys() {
     $("backup-pass2").value = "";
     const url = URL.createObjectURL(new Blob([r.data], { type: "application/json" }));
     try {
-      await browser.downloads.download({ url, filename: `lobster-keys-${new Date().toISOString().slice(0, 10)}.json`, saveAs: true });
+      await browser.downloads.download({ url, filename: `lobster-keys-${new Date().toISOString().slice(0, 10)}.json`, saveAs: false, conflictAction: "uniquify" });
     } finally {
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     }
-    setStatus(st, `Backup of ${r.count} key${r.count === 1 ? "" : "s"} saved. Keep the passphrase safe: without it the file can't be opened.`, "good");
+    setStatus(st, `Backup of ${r.count} key${r.count === 1 ? "" : "s"} saved in your Downloads folder (lobster-keys-…json). Keep the passphrase safe: without it the file can't be opened.`, "good");
   } catch (e) {
     setStatus(st, /cancel/i.test(e.message) ? "Not saved." : e.message, "bad");
   }

@@ -6,7 +6,7 @@
  * messaging. API keys pass through here exactly once, on their way from the
  * key field to the keychain, and are never stored or shown by the browser. */
 
-/* globals renderMarkdown, renderCompareSlots, compareAsk, stopCompare, renderActivity */
+/* globals renderMarkdown, renderCompareSlots, compareAsk, stopCompare, renderActivity, showLock, updateAgentBadge, agent, stopAgent, runAgent */
 
 "use strict";
 
@@ -119,7 +119,8 @@ let settings = null;
 const wiz = { mode: null, provider: null, model: "" };
 
 function show(view) {
-  for (const id of ["no-dsh", "wizard", "chat", "privacy", "activity"]) $(id).hidden = id !== view;
+  for (const id of ["no-dsh", "wizard", "chat", "privacy", "activity", "locked"]) $(id).hidden = id !== view;
+  $("lock-btn").hidden = !(status && status.pin_set) || view === "locked";
   $("model-chip").hidden = view !== "chat";
 }
 
@@ -151,6 +152,10 @@ async function start() {
   } catch (e) {
     $("no-dsh-text").textContent = `Lobster could not start DSH, its AI service. (${e.message})`;
     show("no-dsh");
+    return;
+  }
+  if (status.locked) {
+    showLock();
     return;
   }
   if (!settings.setup_done) {
@@ -333,21 +338,25 @@ async function finishWizard() {
 const history = [];
 let currentAsk = null;
 
-function addBubble(role, text) {
+// `into` is the chat log by default; the agent writes to its own log.
+function addBubble(role, text, into = $("log")) {
   const div = document.createElement("div");
   div.className = "msg " + role;
   if (role === "assistant") div.append(renderMarkdown(text));
   else div.textContent = text;
-  const hello = $("log").querySelector(".hello");
+  const hello = into.querySelector(".hello");
   if (hello) hello.remove();
-  $("log").append(div);
+  into.append(div);
   div.scrollIntoView({ block: "end" });
   return div;
 }
 
-function alertInLog(text) {
-  const div = addBubble("error", text);
-  return div;
+function alertInLog(text, into) {
+  if (/Lobster AI is locked/.test(text)) {
+    showLock();
+    return null;
+  }
+  return addBubble("error", text, into);
 }
 
 // ---------------------------------------------------------------------------
@@ -517,10 +526,20 @@ async function ask({ task = "ask", prompt = "", usePage = true, selection = null
 }
 
 function setBusy(busy) {
-  $("send-btn").hidden = busy;
-  $("stop-btn").hidden = !busy;
   $("summarize-btn").disabled = busy;
   $("explain-btn").disabled = busy;
+  refreshButtons();
+}
+
+// Send or Stop, for the mode on screen: the agent can keep working in the
+// background while Chat and Compare are used.
+function refreshButtons() {
+  const busy = mode === "agent"
+    ? typeof agent !== "undefined" && !!agent.running
+    : !!currentAsk;
+  $("send-btn").hidden = busy;
+  $("stop-btn").hidden = !busy;
+  if (typeof updateAgentBadge === "function") updateAgentBadge();
 }
 
 async function takePending() {
@@ -548,6 +567,7 @@ async function openPrivacy() {
   $("privacy-status").hidden = true;
   $("preview-out").hidden = true;
   show("privacy");
+  if (typeof renderSecurity === "function") renderSecurity();
   await renderUsage();
 }
 
@@ -678,6 +698,8 @@ function setMode(m) {
   mode = m;
   for (const b of document.querySelectorAll(".mode button")) b.setAttribute("aria-pressed", String(b.dataset.mode === m));
   $("agent-panel").hidden = m !== "agent";
+  $("log").hidden = m === "agent";
+  $("agent-log").hidden = m !== "agent";
   $("compare-panel").hidden = m !== "compare";
   $("use-page-row").hidden = m === "agent";
   $("summarize-btn").hidden = m !== "chat";
@@ -686,6 +708,7 @@ function setMode(m) {
     ? "Tell Lobster AI what to do, e.g. “Compare the laptops in my shared tabs”"
     : m === "compare" ? "Ask all the chosen models…" : "Ask Lobster AI…";
   if (m === "compare" && status) renderCompareSlots().catch(e => alertInLog(e.message));
+  refreshButtons();
 }
 
 // ---------------------------------------------------------------------------
@@ -747,9 +770,17 @@ document.addEventListener("DOMContentLoaded", () => {
   $("summarize-btn").addEventListener("click", () => ask({ task: "summarize" }));
   $("explain-btn").addEventListener("click", () => ask({ task: "explain" }));
   $("clear-btn").addEventListener("click", () => {
+    if (mode === "agent") {
+      if (agent.running) return;  // finish or stop the task first
+      agent.messages.length = 0;
+      const p = document.createElement("p");
+      p.className = "hello";
+      p.textContent = "Tell Lobster AI what to do. It keeps working if you switch to Chat.";
+      $("agent-log").replaceChildren(p);
+      return;
+    }
     history.length = 0;
     reportedRemovals.clear();
-    if (typeof agent !== "undefined" && !agent.running) agent.messages.length = 0;
     $("log").replaceChildren();
     const p = document.createElement("p");
     p.className = "hello";
@@ -761,7 +792,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const prompt = $("prompt").value.trim();
     if (!prompt) return;
     $("prompt").value = "";
-    if (mode === "agent") runAgent(prompt);
+    if (mode === "agent") {
+      if (agent.running) {
+        $("prompt").value = prompt;
+        return;  // one agent task at a time
+      }
+      runAgent(prompt);
+    }
     else if (mode === "compare") compareAsk({ prompt, usePage: $("use-page").checked });
     else ask({ task: "ask", prompt, usePage: $("use-page").checked });
   });
@@ -776,7 +813,10 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
   $("stop-btn").addEventListener("click", () => {
-    if (typeof stopAgent === "function" && stopAgent()) return;
+    if (mode === "agent") {
+      stopAgent();
+      return;
+    }
     if (typeof stopCompare === "function" && stopCompare()) return;
     if (currentAsk && port) port.postMessage({ type: "cancel", id: currentAsk });
   });

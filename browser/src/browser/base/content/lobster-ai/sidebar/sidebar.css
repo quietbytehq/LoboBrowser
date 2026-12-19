@@ -103,7 +103,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 #chat[hidden] { display: none; }
 .quick { display: flex; gap: 6px; padding: 8px 10px; flex-wrap: wrap; }
 .quick button { font-size: 12px; padding: 4px 10px; }
-#log { flex: 1; overflow: auto; padding: 4px 10px 10px; }
+#log, #agent-log { flex: 1; overflow: auto; padding: 4px 10px 10px; }
 .hello { color: var(--muted); text-align: center; margin-top: 30%; }
 .msg { margin: 8px 0; padding: 8px 10px; border-radius: 10px; overflow-wrap: anywhere; }
 .msg.user { background: var(--user); color: var(--user-text); margin-inline-start: 24px; white-space: pre-wrap; border-radius: 16px 16px 4px 16px; }
@@ -202,3 +202,10 @@ table.activity tr.bad td { color: var(--bad); }
 table.activity tr.warn td { color: #e0a000; }
 table.activity tr.task td { font-weight: 600; }
 .msg.step.warn { color: #b07800; border: 1px solid #e0a000; background: rgba(255, 196, 0, 0.12); }
+
+/* Agent working in the background */
+.agent-badge { display: block; margin: 6px 10px 0; width: calc(100% - 20px); text-align: start; font-size: 12px;
+  border-radius: 999px; background: rgba(255, 170, 40, 0.15); border: 1px solid rgba(255, 170, 40, 0.6); }
+.agent-badge.waiting { background: rgba(255, 214, 0, 0.25); border-color: #e0b000; font-weight: 600; animation: badge-pulse 1.6s ease-in-out infinite; }
+@keyframes badge-pulse { 50% { box-shadow: 0 0 0 3px rgba(255, 214, 0, 0.35); } }
+@media (prefers-reduced-motion: reduce) { .agent-badge.waiting { animation: none; } }

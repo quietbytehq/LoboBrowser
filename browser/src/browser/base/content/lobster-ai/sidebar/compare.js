@@ -147,7 +147,9 @@ function compareCard(p, model) {
 
 async function compareAsk({ prompt, usePage }) {
   if (currentAsk) return;
-  const slots = compare.slots.filter(s => s.provider && providerInfo(s.provider));
+  let slots = compare.slots.filter(s => s.provider && providerInfo(s.provider));
+  // DSH runs at most three requests at once; a working agent uses one.
+  if (typeof agent !== "undefined" && agent.running && slots.length > 2) slots = slots.slice(0, 2);
   if (slots.length < 2) {
     alertInLog("Choose at least two models to compare (above the chat).");
     return;

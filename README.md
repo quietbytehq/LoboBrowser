@@ -11,7 +11,7 @@
 
 ---
 
-> **Status:** v0.7.0 is out on [GitHub Releases](https://github.com/quietbytehq/LoboBrowser/releases), on Firefox 153.8.0esr. It has the Lobster AI sidebar and agent, the download resumer, three themes, the privacy gateway with daily limits (0.4), signed one-click updates (0.5), more AI providers (0.6), and model comparison plus a lighter build (0.7), and agent safety with an activity log (0.8).
+> **Status:** v0.7.0 is out on [GitHub Releases](https://github.com/quietbytehq/LoboBrowser/releases), on Firefox 153.8.0esr. It has the Lobster AI sidebar and agent, the download resumer, three themes, the privacy gateway with daily limits (0.4), signed one-click updates (0.5), more AI providers (0.6), and model comparison plus a lighter build (0.7), agent safety with an activity log (0.8), and a PIN lock, key backup and background agent tasks (0.9).
 
 ## What it is
 
@@ -31,6 +31,7 @@ Lobster Browser is a Firefox ESR fork with **DSH**, a local AI agent written in 
 - **Daily limits** (0.4): a token limit per provider with a warning at 80% and a hard stop, and a usage panel.
 - **Compare models** (0.7): ask up to three models the same question and see their answers side by side, with timing and token use; keep the best one for follow-ups.
 - **Agent safety and activity log** (0.8): the agent ignores hidden text and instructions planted in pages, warns you when a page tries, asks before sending data in a web address, and 📜 Activity shows every action and AI request.
+- **PIN lock and key backup** (0.9): lock Lobster AI with a PIN, and save all your API keys in one passphrase-encrypted file for a reinstall or a new computer. The agent now keeps working in the background while you chat.
 
 ## Default search
 

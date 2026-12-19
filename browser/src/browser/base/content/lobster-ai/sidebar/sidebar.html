@@ -13,11 +13,13 @@
   <script src="agent.js" defer></script>
   <script src="compare.js" defer></script>
   <script src="activity.js" defer></script>
+  <script src="security.js" defer></script>
 </head>
 <body>
   <header>
     <button id="model-chip" class="chip" hidden title="Change the model"></button>
     <span class="spacer"></span>
+    <button id="lock-btn" class="icon-btn" hidden title="Lock Lobster AI now" aria-label="Lock">🔒</button>
     <button id="activity-btn" class="icon-btn" title="Activity: what Lobster AI did" aria-label="Activity">📜</button>
     <button id="privacy-btn" class="icon-btn" title="Privacy &amp; limits" aria-label="Privacy and limits">🛡</button>
     <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings">⚙</button>
@@ -28,6 +30,17 @@
     <h2>The AI service is not available</h2>
     <p id="no-dsh-text">Lobster could not start DSH, its AI service.</p>
     <button id="retry-btn" class="primary">Try again</button>
+  </section>
+
+  <!-- Locked with a PIN -->
+  <section id="locked" class="panel" hidden>
+    <h2>🔒 Lobster AI is locked</h2>
+    <p class="note">Enter your PIN. Lobster AI stays unlocked until it hasn't been used for 5 minutes, or until you press 🔒.</p>
+    <form id="unlock-form" class="ask-row">
+      <input id="pin-input" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" aria-label="PIN">
+      <button class="primary" type="submit">Unlock</button>
+    </form>
+    <div class="status" id="unlock-status" hidden></div>
   </section>
 
   <!-- Setup wizard -->
@@ -117,6 +130,27 @@
     <h3>Use in the last 7 days</h3>
     <table id="usage-table" class="usage"></table>
 
+    <h3>PIN lock</h3>
+    <p class="note" id="pin-note"></p>
+    <label id="pin-current-row">Current PIN <input id="pin-current" type="password" autocomplete="off"></label>
+    <label>New PIN (4 to 32 characters) <input id="pin-new" type="password" autocomplete="new-password"></label>
+    <label>New PIN again <input id="pin-new2" type="password" autocomplete="new-password"></label>
+    <div class="row">
+      <button id="pin-remove" class="ghost" type="button" hidden>Remove PIN</button>
+      <button id="pin-save" type="button">Set PIN</button>
+    </div>
+    <div class="status" id="pin-status" hidden></div>
+
+    <h3>Back up your API keys</h3>
+    <p class="note">Saves all your API keys in one file, encrypted with a passphrase you choose, for a reinstall or a new computer. Without the passphrase nobody, not even you, can open the file.</p>
+    <label>Passphrase (at least 10 characters) <input id="backup-pass" type="password" autocomplete="new-password"></label>
+    <label>Passphrase again <input id="backup-pass2" type="password" autocomplete="new-password"></label>
+    <div class="row"><button id="backup-export" type="button">Save encrypted backup…</button></div>
+    <label>Restore from a backup file <input id="backup-file" type="file" accept=".json,application/json"></label>
+    <label>Its passphrase <input id="restore-pass" type="password" autocomplete="off"></label>
+    <div class="row"><button id="backup-import" type="button">Restore keys</button></div>
+    <div class="status" id="backup-status" hidden></div>
+
     <div class="status" id="privacy-status" hidden></div>
     <div class="row">
       <button id="privacy-close" class="ghost" type="button">Back</button>
@@ -149,6 +183,7 @@
       <button type="button" data-mode="agent">⚡ Agent</button>
       <button type="button" data-mode="compare">⚖ Compare</button>
     </div>
+    <button id="agent-badge" class="agent-badge" type="button" hidden></button>
     <div id="compare-panel" class="agent-panel" hidden>
       <p class="note">Ask up to three models the same question and see them side by side. The first answer is kept for follow-ups; you can keep another.</p>
       <div id="compare-slots"></div>
@@ -171,6 +206,9 @@
     </div>
     <div id="log" aria-live="polite">
       <p class="hello">Ask anything, or ask about the page you are on.</p>
+    </div>
+    <div id="agent-log" aria-live="polite" hidden>
+      <p class="hello">Tell Lobster AI what to do. It keeps working if you switch to Chat.</p>
     </div>
     <form id="ask-form">
       <label class="check" id="use-page-row"><input type="checkbox" id="use-page" checked> Include this page</label>

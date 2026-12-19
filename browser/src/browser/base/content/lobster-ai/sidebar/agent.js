@@ -17,7 +17,10 @@
  * alertInLog, setAgentState, renderMarkdown, $.
  */
 
-/* globals ensurePort, port, asks, settings, addBubble, alertInLog, setAgentState, renderMarkdown, $ */
+/* globals ensurePort, port, asks, settings, addBubble, alertInLog, setAgentState, renderMarkdown, $, mode, setMode, refreshButtons, showPrivacyNote, noteUsage */
+
+// The agent has its own log, so it can keep working while Chat is used.
+const AL = () => $("agent-log");
 
 "use strict";
 
@@ -289,9 +292,9 @@ function askApproval(text) {
     yes.addEventListener("click", () => finish(true));
     row.append(no, yes);
     card.append(p, row);
-    $("log").append(card);
+    AL().append(card);
     card.scrollIntoView({ block: "end" });
-    yes.focus();
+    if (mode === "agent") yes.focus();
   });
 }
 
@@ -510,7 +513,7 @@ function stepLine(text, kind = "step") {
   const div = document.createElement("div");
   div.className = "msg " + kind;
   div.textContent = text;
-  $("log").append(div);
+  AL().append(div);
   div.scrollIntoView({ block: "end" });
   return div;
 }
@@ -518,7 +521,7 @@ function stepLine(text, kind = "step") {
 function agentStep(messages) {
   const id = "agent-" + Date.now() + Math.random().toString(16).slice(2, 6);
   agent.running.id = id;
-  const bubble = addBubble("assistant", "");
+  const bubble = addBubble("assistant", "", AL());
   bubble.classList.add("thinking");
   let text = "";
   let calls = [];
@@ -547,19 +550,21 @@ function agentStep(messages) {
 async function runAgent(task) {
   if (agent.running) return;
   if (!agent.enabled) {
-    alertInLog("Switch on tab access first (the switch above), and tick the tabs Lobster AI may use. It can also open new tabs by itself.");
+    alertInLog("Switch on tab access first (the switch above), and tick the tabs Lobster AI may use. It can also open new tabs by itself.", AL());
     return;
   }
-  agent.running = { id: null, stopped: false };
+  agent.running = { id: null, stopped: false, step: 0, waiting: false, task };
   setBusyAgent(true);
   setAgentState("thinking");
   logActivity({ kind: "task", text: task.slice(0, 300), provider: settings.provider, model: settings.model || "" });
-  addBubble("user", task);
+  addBubble("user", task, AL());
   agent.messages.push({ role: "user", content: task });
   try {
     await ensurePort();
     for (let step = 0; step < AGENT_MAX_STEPS; step++) {
       if (agent.running.stopped) break;
+      agent.running.step = step + 1;
+      updateAgentBadge();
       setAgentState("thinking");
       const { text, calls, cancelled } = await agentStep(agent.messages);
       if (cancelled || agent.running.stopped) break;
@@ -627,21 +632,51 @@ async function runAgent(task) {
       stepLine("■ Stopped.", "step");
       setAgentState("idle");
     } else {
-      alertInLog(`Stopped after ${AGENT_MAX_STEPS} steps. Tell Lobster AI to continue if needed.`);
+      alertInLog(`Stopped after ${AGENT_MAX_STEPS} steps. Tell Lobster AI to continue if needed.`, AL());
       setAgentState("done");
     }
   } catch (e) {
-    alertInLog(e.message);
+    alertInLog(e.message, AL());
     setAgentState("error");
   } finally {
+    const finished = agent.running && !agent.running.stopped;
     agent.running = null;
     setBusyAgent(false);
+    if (finished && mode !== "agent") flashAgentDone();
   }
 }
 
 function waitForApproval(text) {
   setAgentState("waiting");
-  return askApproval(text).finally(() => setAgentState("thinking"));
+  if (agent.running) agent.running.waiting = true;
+  updateAgentBadge();
+  return askApproval(text).finally(() => {
+    if (agent.running) agent.running.waiting = false;
+    updateAgentBadge();
+    setAgentState("thinking");
+  });
+}
+
+// Shown above the chat while the agent works in the background.
+function updateAgentBadge() {
+  const badge = $("agent-badge");
+  if (!badge) return;
+  const r = agent.running;
+  badge.hidden = !r || mode === "agent";
+  if (!r) return;
+  badge.classList.toggle("waiting", !!r.waiting);
+  badge.textContent = r.waiting
+    ? "⚡ The agent needs your OK. Open Agent"
+    : `⚡ Agent working (step ${r.step || 1}): ${r.task.slice(0, 40)}${r.task.length > 40 ? "…" : ""}`;
+}
+
+function flashAgentDone() {
+  const badge = $("agent-badge");
+  badge.hidden = false;
+  badge.classList.remove("waiting");
+  badge.textContent = "✓ The agent finished. Open Agent to see the result";
+  clearTimeout(flashAgentDone.timer);
+  flashAgentDone.timer = setTimeout(() => { if (!agent.running) badge.hidden = true; }, 20000);
 }
 
 function stopAgent() {
@@ -651,9 +686,8 @@ function stopAgent() {
   return true;
 }
 
-function setBusyAgent(busy) {
-  $("send-btn").hidden = busy;
-  $("stop-btn").hidden = !busy;
+function setBusyAgent() {
+  refreshButtons();
 }
 
 // ---------------------------------------------------------------------------

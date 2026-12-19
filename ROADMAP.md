@@ -61,7 +61,7 @@ Each phase ends in a tagged GitHub release. Estimates are rough, part-time.
 - [x] What was removed is shown with each message; a "Try it" preview in Privacy & limits
 - [x] Per-provider daily token caps with an 80% warning and a hard stop; usage panel (last 7 days)
 - [x] Audit log: every AI request (provider, model, tokens, items removed; no content), in 📜 Activity (v0.8)
-- [ ] Optional master PIN; encrypted key export (v0.9)
+- [x] Optional PIN lock (Argon2id, locks after 5 minutes idle); encrypted key backup and restore (v0.9)
 - [x] More providers: Qwen, OpenAI, Claude, Grok (v0.6)
 
 **Gate:** a test page full of fake personal data is summarised with all of it removed; caps stop requests at their limit.
@@ -70,7 +70,7 @@ Each phase ends in a tagged GitHub release. Estimates are rough, part-time.
 
 - [x] Web agent: read, fill and click, with approval before each submit or send (v0.3)
 - [x] Compare answers from up to three models side by side (v0.7)
-- [ ] Background agent tasks while you keep chatting (the agent already opens its tabs in the background)
+- [x] Background agent tasks: the agent keeps working in its own log while you chat or compare (v0.9)
 - [ ] MCP support in DSH, starting with the REA reverse-engineering tools
 - [ ] Machine access levels: Off, Read-only, Ask every time, Trusted folders
 - [x] Full action log of the agent, with export (v0.8)

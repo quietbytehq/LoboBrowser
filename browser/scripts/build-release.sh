@@ -10,6 +10,8 @@ REPO=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$REPO/browser"
 . ~/.cargo/env
 export NODE_ENV=development LOBSTER_RELEASE=1 LOBSTER_JOBS=${LOBSTER_JOBS:-6}
+# No Mozilla updater means no "mar" tool; surfer package still wants a MAR file.
+export MAR="$REPO/browser/scripts/no-mar.sh"
 mkdir -p ~/build-logs
 LOG=~/build-logs/lobster-$(date +%Y%m%d-%H%M).log
 ln -sf "$LOG" ~/build-logs/lobster-latest.log

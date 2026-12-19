@@ -4,9 +4,13 @@ export MOZ_APP_BASENAME=${binName}
 export MOZ_DISTRIBUTION_ID=${appId}
 
 # Uncomment if builds are too resource hungry
-# Parallel jobs. The laptop (14 GiB RAM, desktop apps use 6-11 GB) builds with 4 at most.
+# Parallel jobs. LOBSTER_JOBS wins (the dev VM build script sets 6). The laptop (14 GiB RAM, desktop apps use 6-11 GB) builds with 4 at most.
 # The release build machine sets LOBSTER_RELEASE=1 and uses 10.
-if [ -n "$LOBSTER_RELEASE" ]; then
+if [ -n "$LOBSTER_JOBS" ]; then
+  mk_add_options MOZ_MAKE_FLAGS="-j$LOBSTER_JOBS"
+  mk_add_options MOZ_PARALLEL_BUILD=$LOBSTER_JOBS
+  export CARGO_BUILD_JOBS=$LOBSTER_JOBS
+elif [ -n "$LOBSTER_RELEASE" ]; then
   mk_add_options MOZ_MAKE_FLAGS="-j10"
   mk_add_options MOZ_PARALLEL_BUILD=10
   export CARGO_BUILD_JOBS=10

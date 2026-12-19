@@ -25,6 +25,8 @@ echo "Memory available: ${avail} MB, disk free: ${disk} GB, jobs: $LOBSTER_JOBS"
 [ "$avail" -ge 9000 ] || { echo "Only ${avail} MB memory available; need 9000." >&2; exit 1; }
 [ "$disk" -ge 40 ] || { echo "Only ${disk} GB disk free; need 40." >&2; exit 1; }
 
+# surfer builds "unofficial" branding unless the brand is set (kept in .surfer/).
+[ "$(cat .surfer/dynamicConfig.brand.json 2>/dev/null)" = "\"lobster\"" ] || ./node_modules/.bin/surfer set brand lobster >> "$LOG" 2>&1 || fail "set brand"
 status "import"
 ./scripts/import.sh >> "$LOG" 2>&1 || fail import
 status "build"

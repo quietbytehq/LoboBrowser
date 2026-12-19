@@ -35,6 +35,9 @@ if ! git -C engine rev-parse -q --verify HEAD >/dev/null 2>&1; then
 fi
 git -C "$REPO" checkout -- browser/surfer.json 2>/dev/null || true
 
+step "Lobster branding"
+./node_modules/.bin/surfer set brand lobster >> "$LOG" 2>&1
+
 step "import Lobster changes"
 ./scripts/import.sh >> "$LOG" 2>&1
 

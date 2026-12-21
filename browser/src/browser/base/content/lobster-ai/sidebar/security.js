@@ -44,6 +44,7 @@ async function lockNow() {
 
 function renderSecurity() {
   const pinSet = !!(status && status.pin_set);
+  $("lock-btn").hidden = !pinSet;
   $("pin-current-row").hidden = !pinSet;
   $("pin-note").textContent = pinSet
     ? "A PIN is set. Lobster AI asks for it after 5 minutes without use, and when you press 🔒."

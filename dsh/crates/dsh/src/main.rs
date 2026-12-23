@@ -15,10 +15,11 @@
 
 use dsh_gateway::{clean_terms, estimate_tokens, DailyCap, Scrubber, UsageBook};
 use dsh_protocol::{
-    read_message, write_message, AuditEntry, Page, PrivacyLevel, ProviderStatus, Request, Response,
-    Settings, Task, ToolCall, Turn, UsageNote,
+    read_message, write_message, AuditEntry, McpServer, Page, PrivacyLevel, ProviderStatus,
+    Request, Response, Settings, Task, ToolCall, ToolInfo, Turn, UsageNote,
 };
 use dsh_router as router;
+use dsh_tools::{machine, mcp, sandbox};
 use dsh_vault::backup as vault_backup;
 use dsh_vault::{Vault, Zeroizing};
 use std::collections::HashMap;
@@ -325,6 +326,197 @@ struct State {
     usage: Mutex<()>,
     /// The PIN was entered in this session (or no PIN is set).
     unlocked: AtomicBool,
+    /// Running MCP servers by name, with the settings they were started with.
+    mcp: Mutex<HashMap<String, McpEntry>>,
+    /// Model-facing MCP tool name -> (server name, the server's own tool name).
+    mcp_tools: Mutex<HashMap<String, (String, String)>>,
+    /// Bubblewrap works here (checked once, on first use).
+    sandbox: std::sync::OnceLock<bool>,
+}
+
+impl State {
+    fn sandbox(&self) -> bool {
+        *self.sandbox.get_or_init(sandbox::available)
+    }
+}
+
+/// A running MCP server and the settings it was started with.
+type McpEntry = (McpServer, Arc<Mutex<mcp::Server>>);
+
+const MAX_MCP_SERVERS: usize = 10;
+
+/// Check the MCP server list from the browser: names unique and usable in
+/// tool names, a program to start, sane sizes.
+fn clean_mcp_servers(servers: Vec<McpServer>) -> Result<Vec<McpServer>, String> {
+    if servers.len() > MAX_MCP_SERVERS {
+        return Err(format!("At most {MAX_MCP_SERVERS} MCP servers."));
+    }
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for mut m in servers {
+        m.name = m.name.trim().to_string();
+        m.command = m.command.trim().to_string();
+        let slug = mcp::slug(&m.name);
+        if slug.is_empty() || m.name.len() > 40 {
+            return Err("Each MCP server needs a short name (letters, numbers, - or _).".into());
+        }
+        if !seen.insert(slug) {
+            return Err(format!("Two MCP servers are called {}.", m.name));
+        }
+        if m.command.is_empty()
+            || m.command.len() > 500
+            || m.args.len() > 40
+            || m.args.iter().any(|a| a.len() > 1000)
+        {
+            return Err(format!("{}: the command is missing or too long.", m.name));
+        }
+        out.push(m);
+    }
+    Ok(out)
+}
+
+/// The tools the agent may use now. Starts enabled MCP servers that are not
+/// running yet (an `npx` server can take a while the first time).
+fn list_tools(state: &State) -> Response {
+    let settings = load_settings();
+    let mut tools = Vec::new();
+    let mut errors = Vec::new();
+    let (folders, refused) = machine::clean_folders(&settings.trusted_folders);
+    errors.extend(
+        refused
+            .into_iter()
+            .map(|r| format!("Shared folder skipped: {r}")),
+    );
+    if !folders.is_empty() {
+        for (definition, ask) in machine::tool_defs(settings.machine_access, state.sandbox()) {
+            tools.push(ToolInfo {
+                definition,
+                source: "machine".into(),
+                ask,
+            });
+        }
+    }
+    let mut names = HashMap::new();
+    for cfg in settings.mcp_servers.iter().filter(|m| m.enabled) {
+        let existing = state
+            .mcp
+            .lock()
+            .unwrap()
+            .get(&cfg.name)
+            .filter(|(c, _)| c == cfg)
+            .map(|(_, s)| s.clone());
+        let server = match existing {
+            Some(s) if s.lock().unwrap().alive() => s,
+            _ => match mcp::Server::start(&cfg.name, &cfg.command, &cfg.args) {
+                Ok(s) => {
+                    let s = Arc::new(Mutex::new(s));
+                    state
+                        .mcp
+                        .lock()
+                        .unwrap()
+                        .insert(cfg.name.clone(), (cfg.clone(), s.clone()));
+                    s
+                }
+                Err(e) => {
+                    errors.push(format!("{}: {e}", cfg.name));
+                    continue;
+                }
+            },
+        };
+        for (full, own, definition) in server.lock().unwrap().tool_defs() {
+            if names.contains_key(&full) || machine::is_machine_tool(&full) {
+                continue;
+            }
+            names.insert(full, (cfg.name.clone(), own));
+            tools.push(ToolInfo {
+                definition,
+                source: cfg.name.clone(),
+                ask: !cfg.auto_approve,
+            });
+        }
+    }
+    *state.mcp_tools.lock().unwrap() = names;
+    Response::Tools { tools, errors }
+}
+
+/// Run one computer or MCP tool. Approval is enforced here too: a tool that
+/// needs the user's Allow is refused unless the browser says it was given.
+fn run_tool(
+    state: &State,
+    name: &str,
+    arguments: &str,
+    approved: bool,
+    cancel: &AtomicBool,
+    audit: &mut AuditEntry,
+) -> Result<String, String> {
+    let args: serde_json::Value = if arguments.trim().is_empty() {
+        serde_json::json!({})
+    } else {
+        serde_json::from_str(arguments)
+            .map_err(|_| "The tool arguments were not valid JSON.".to_string())?
+    };
+    let settings = load_settings();
+    if machine::is_machine_tool(name) {
+        audit.provider = "this computer".into();
+        if machine::needs_approval(settings.machine_access, name) && !approved {
+            return Err("This action needs the user's approval.".into());
+        }
+        if name == "run_command" && !state.sandbox() {
+            return Err(
+                "Commands can't run: bubblewrap (bwrap) is not available on this computer.".into(),
+            );
+        }
+        let policy = machine::Policy::new(settings.machine_access, &settings.trusted_folders);
+        if policy.folders.is_empty() {
+            return Err("No folders are shared with the agent.".into());
+        }
+        return machine::run(&policy, name, &args, cancel);
+    }
+    let (server_name, tool) = state
+        .mcp_tools
+        .lock()
+        .unwrap()
+        .get(name)
+        .cloned()
+        .ok_or_else(|| format!("Unknown tool {name}."))?;
+    audit.provider = format!("mcp: {server_name}");
+    let cfg = settings
+        .mcp_servers
+        .iter()
+        .find(|m| m.name == server_name && m.enabled)
+        .cloned()
+        .ok_or_else(|| format!("The MCP server {server_name} is switched off."))?;
+    if !cfg.auto_approve && !approved {
+        return Err("This action needs the user's approval.".into());
+    }
+    let server = state
+        .mcp
+        .lock()
+        .unwrap()
+        .get(&server_name)
+        .filter(|(c, _)| *c == cfg)
+        .map(|(_, s)| s.clone());
+    let server = match server {
+        Some(s) => s,
+        None => {
+            let s = Arc::new(Mutex::new(mcp::Server::start(
+                &cfg.name,
+                &cfg.command,
+                &cfg.args,
+            )?));
+            state
+                .mcp
+                .lock()
+                .unwrap()
+                .insert(cfg.name.clone(), (cfg.clone(), s.clone()));
+            s
+        }
+    };
+    let mut server = server.lock().unwrap();
+    if !server.alive() {
+        *server = mcp::Server::start(&cfg.name, &cfg.command, &cfg.args)?;
+    }
+    server.call(&tool, args, cancel)
 }
 
 /// What a model request is for.
@@ -634,6 +826,7 @@ fn status(state: &State) -> Response {
         settings: load_settings(),
         pin_set: load_pin().is_some(),
         locked: is_locked(state),
+        sandbox: state.sandbox(),
     }
 }
 
@@ -1011,6 +1204,94 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
                 Job::Agent { messages, tools },
             );
         }
+        Request::SetMachine { access, folders } => {
+            let (folders, refused) = machine::clean_folders(&folders);
+            let mut settings = load_settings();
+            settings.machine_access = access;
+            settings.trusted_folders = folders.clone();
+            let reply = match save_settings(&settings) {
+                Ok(()) => Response::Machine {
+                    access,
+                    folders,
+                    refused,
+                    sandbox: state.sandbox(),
+                },
+                Err(e) => error(None, format!("could not save settings: {e}")),
+            };
+            send(out, &reply);
+        }
+        Request::SetMcpServers { servers } => {
+            let reply = match clean_mcp_servers(servers) {
+                Err(m) => error(None, m),
+                Ok(servers) => {
+                    // Stop servers that were removed, switched off or changed.
+                    state.mcp.lock().unwrap().retain(|name, (cfg, _)| {
+                        servers
+                            .iter()
+                            .any(|m| m.name == *name && m == cfg && m.enabled)
+                    });
+                    let mut settings = load_settings();
+                    settings.mcp_servers = servers;
+                    match save_settings(&settings) {
+                        Ok(()) => Response::Settings { settings },
+                        Err(e) => error(None, format!("could not save settings: {e}")),
+                    }
+                }
+            };
+            send(out, &reply);
+        }
+        Request::ListTools => {
+            let (state, out) = (state.clone(), out.clone());
+            thread::spawn(move || send(&out, &list_tools(&state)));
+        }
+        Request::RunTool {
+            id,
+            name,
+            arguments,
+            approved,
+        } => {
+            if id.is_empty() || id.len() > 64 {
+                send(out, &error(None, "invalid request id"));
+                return;
+            }
+            let cancel = Arc::new(AtomicBool::new(false));
+            state
+                .running
+                .lock()
+                .unwrap()
+                .insert(id.clone(), cancel.clone());
+            let (state, out) = (state.clone(), out.clone());
+            thread::spawn(move || {
+                let mut audit = AuditEntry {
+                    time: now_utc(),
+                    kind: "tool".into(),
+                    model: name.chars().take(80).collect(),
+                    location: "local".into(),
+                    ..Default::default()
+                };
+                let result = run_tool(&state, &name, &arguments, approved, &cancel, &mut audit);
+                state.running.lock().unwrap().remove(&id);
+                audit.outcome = match &result {
+                    _ if cancel.load(Ordering::Relaxed) => "stopped".into(),
+                    Ok(_) => "ok".into(),
+                    Err(m) => format!("error: {}", m.chars().take(120).collect::<String>()),
+                };
+                append_audit(&audit);
+                let reply = match result {
+                    Ok(content) => Response::ToolResult {
+                        id,
+                        content,
+                        error: None,
+                    },
+                    Err(m) => Response::ToolResult {
+                        id,
+                        content: String::new(),
+                        error: Some(m),
+                    },
+                };
+                send(&out, &reply);
+            });
+        }
         Request::Cancel { id } => {
             if let Some(flag) = state.running.lock().unwrap().get(&id) {
                 flag.store(true, Ordering::Relaxed);
@@ -1076,6 +1357,9 @@ fn serve() -> io::Result<()> {
         running: Mutex::new(HashMap::new()),
         usage: Mutex::new(()),
         unlocked: AtomicBool::new(load_pin().is_none()),
+        mcp: Mutex::new(HashMap::new()),
+        mcp_tools: Mutex::new(HashMap::new()),
+        sandbox: std::sync::OnceLock::new(),
     });
     let out: Out = Arc::new(Mutex::new(io::stdout()));
     let stdin = io::stdin();
@@ -1169,5 +1453,20 @@ mod tests {
         assert_eq!(today().len(), 10);
         assert_eq!(thousands(1234567), "1,234,567");
         assert_eq!(thousands(12), "12");
+    }
+
+    #[test]
+    fn mcp_server_list_is_checked() {
+        let m = |name: &str, cmd: &str| McpServer {
+            name: name.into(),
+            command: cmd.into(),
+            args: vec![],
+            enabled: true,
+            auto_approve: false,
+        };
+        assert!(clean_mcp_servers(vec![m("rea", "npx"), m(" other ", "x")]).is_ok());
+        assert!(clean_mcp_servers(vec![m("rea", "npx"), m("rea", "y")]).is_err());
+        assert!(clean_mcp_servers(vec![m("", "npx")]).is_err());
+        assert!(clean_mcp_servers(vec![m("rea", " ")]).is_err());
     }
 }

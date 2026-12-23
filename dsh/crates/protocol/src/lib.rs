@@ -617,11 +617,23 @@ mod tests {
 
     #[test]
     fn mcp_server_defaults() {
-        let m: McpServer = serde_json::from_str(r#"{"name":"rea","command":"npx","args":["-y","rea-agents","mcp"]}"#).unwrap();
+        let m: McpServer = serde_json::from_str(
+            r#"{"name":"rea","command":"npx","args":["-y","rea-agents","mcp"]}"#,
+        )
+        .unwrap();
         assert!(m.enabled);
         assert!(!m.auto_approve);
-        let r: Request = serde_json::from_str(r#"{"type":"set_machine","access":"read_only","folders":["/tmp/x"]}"#).unwrap();
-        assert_eq!(r, Request::SetMachine { access: MachineAccess::ReadOnly, folders: vec!["/tmp/x".into()] });
+        let r: Request = serde_json::from_str(
+            r#"{"type":"set_machine","access":"read_only","folders":["/tmp/x"]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            r,
+            Request::SetMachine {
+                access: MachineAccess::ReadOnly,
+                folders: vec!["/tmp/x".into()]
+            }
+        );
     }
 
     #[test]

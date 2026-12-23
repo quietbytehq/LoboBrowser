@@ -462,6 +462,7 @@ dependencies = [
  "dsh-gateway",
  "dsh-protocol",
  "dsh-router",
+ "dsh-tools",
  "dsh-updater",
  "dsh-vault",
  "libc",

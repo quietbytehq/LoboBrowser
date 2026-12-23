@@ -11,18 +11,47 @@ use std::time::Duration;
 /// Folder and file names that are never shown to the agent, wherever they are:
 /// keys, keyrings, cloud credentials, browser and mail profiles, DSH's own data.
 const BLOCKED_DIRS: &[&str] = &[
-    ".ssh", ".gnupg", ".password-store", ".aws", ".azure", ".kube", ".docker",
-    ".mozilla", ".thunderbird", "keyrings", "lobster-dsh", ".gcloud", ".config/gcloud",
+    ".ssh",
+    ".gnupg",
+    ".password-store",
+    ".aws",
+    ".azure",
+    ".kube",
+    ".docker",
+    ".mozilla",
+    ".thunderbird",
+    "keyrings",
+    "lobster-dsh",
+    ".gcloud",
+    ".config/gcloud",
 ];
 const BLOCKED_FILES: &[&str] = &[
-    ".netrc", ".git-credentials", ".pgpass", ".npmrc", ".pypirc", "id_rsa", "id_dsa",
-    "id_ecdsa", "id_ed25519", "credentials", "credentials.json", "token.json",
+    ".netrc",
+    ".git-credentials",
+    ".pgpass",
+    ".npmrc",
+    ".pypirc",
+    "id_rsa",
+    "id_dsa",
+    "id_ecdsa",
+    "id_ed25519",
+    "credentials",
+    "credentials.json",
+    "token.json",
 ];
-const BLOCKED_EXTENSIONS: &[&str] = &["pem", "key", "p12", "pfx", "kdbx", "keystore", "jks", "gpg", "asc"];
+const BLOCKED_EXTENSIONS: &[&str] = &[
+    "pem", "key", "p12", "pfx", "kdbx", "keystore", "jks", "gpg", "asc",
+];
 /// Never share these, or anything above the home folder.
-const SYSTEM_DIRS: &[&str] = &["/", "/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/dev", "/proc", "/sys", "/root", "/var", "/run", "/snap", "/tmp", "/home"];
+const SYSTEM_DIRS: &[&str] = &[
+    "/", "/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/dev", "/proc", "/sys",
+    "/root", "/var", "/run", "/snap", "/tmp", "/home",
+];
 /// …nor anything inside these.
-const SYSTEM_TREES: &[&str] = &["/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/dev", "/proc", "/sys", "/root", "/var", "/run", "/snap"];
+const SYSTEM_TREES: &[&str] = &[
+    "/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/dev", "/proc", "/sys", "/root",
+    "/var", "/run", "/snap",
+];
 
 pub const READ_CHARS: usize = 60_000;
 pub const WRITE_BYTES: usize = 1_000_000;
@@ -86,7 +115,12 @@ pub fn clean_folders(input: &[String]) -> (Vec<String>, Vec<String>) {
     let mut keep: Vec<String> = Vec::new();
     let mut refused = Vec::new();
     let home = home().and_then(|h| h.canonicalize().ok());
-    for raw in input.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).take(20) {
+    for raw in input
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .take(20)
+    {
         let p = expand(raw);
         if !p.is_absolute() {
             refused.push(format!("{raw}: use a full path, like ~/projects/app"));
@@ -104,13 +138,17 @@ pub fn clean_folders(input: &[String]) -> (Vec<String>, Vec<String>) {
             }
         };
         let s = c.to_string_lossy().to_string();
-        if SYSTEM_DIRS.contains(&s.as_str()) || SYSTEM_TREES.iter().any(|d| s.starts_with(&format!("{d}/"))) {
+        if SYSTEM_DIRS.contains(&s.as_str())
+            || SYSTEM_TREES.iter().any(|d| s.starts_with(&format!("{d}/")))
+        {
             refused.push(format!("{raw}: system folders can't be shared"));
             continue;
         }
         if let Some(h) = &home {
             if &c == h || h.starts_with(&c) {
-                refused.push(format!("{raw}: share a folder inside your home folder, not the whole home folder"));
+                refused.push(format!(
+                    "{raw}: share a folder inside your home folder, not the whole home folder"
+                ));
                 continue;
             }
         }
@@ -127,7 +165,10 @@ pub fn clean_folders(input: &[String]) -> (Vec<String>, Vec<String>) {
 
 impl Policy {
     pub fn new(access: MachineAccess, folders: &[String]) -> Self {
-        let folders = folders.iter().filter_map(|f| PathBuf::from(f).canonicalize().ok()).collect();
+        let folders = folders
+            .iter()
+            .filter_map(|f| PathBuf::from(f).canonicalize().ok())
+            .collect();
         Policy { access, folders }
     }
 
@@ -143,7 +184,11 @@ impl Policy {
             self.folders[0].clone()
         } else {
             let e = expand(raw);
-            if e.is_absolute() { e } else { self.folders[0].join(e) }
+            if e.is_absolute() {
+                e
+            } else {
+                self.folders[0].join(e)
+            }
         };
         if p.components().any(|c| c == Component::ParentDir) {
             // Resolve ".." through canonicalize below only for existing paths.
@@ -152,7 +197,8 @@ impl Policy {
             }
         }
         let resolved = if p.exists() {
-            p.canonicalize().map_err(|e| format!("{}: {e}", p.display()))?
+            p.canonicalize()
+                .map_err(|e| format!("{}: {e}", p.display()))?
         } else if for_write {
             // New file: the nearest existing folder must be inside, the rest plain names.
             let mut existing = p.as_path();
@@ -171,7 +217,10 @@ impl Policy {
         };
         let inside = self.folders.iter().find(|f| resolved.starts_with(f));
         let Some(folder) = inside else {
-            return Err(format!("{} is outside the folders the user shared", resolved.display()));
+            return Err(format!(
+                "{} is outside the folders the user shared",
+                resolved.display()
+            ));
         };
         if let Some(why) = blocked(resolved.strip_prefix(folder).unwrap_or(&resolved)) {
             return Err(format!("Not allowed: {why}."));
@@ -217,7 +266,10 @@ pub fn tool_defs(access: MachineAccess, sandbox: bool) -> Vec<(Value, bool)> {
 }
 
 pub fn is_machine_tool(name: &str) -> bool {
-    matches!(name, "fs_list" | "fs_read" | "fs_search" | "fs_write" | "run_command")
+    matches!(
+        name,
+        "fs_list" | "fs_read" | "fs_search" | "fs_write" | "run_command"
+    )
 }
 
 /// Whether a tool call needs the user's Allow at this access level.
@@ -230,7 +282,12 @@ fn s<'a>(args: &'a Value, k: &str) -> &'a str {
 }
 
 /// Run a machine tool. The caller has checked approval.
-pub fn run(policy: &Policy, name: &str, args: &Value, cancel: &AtomicBool) -> Result<String, String> {
+pub fn run(
+    policy: &Policy,
+    name: &str,
+    args: &Value,
+    cancel: &AtomicBool,
+) -> Result<String, String> {
     let allowed = tool_defs(policy.access, true)
         .iter()
         .any(|(t, _)| t["function"]["name"] == name);
@@ -242,15 +299,33 @@ pub fn run(policy: &Policy, name: &str, args: &Value, cancel: &AtomicBool) -> Re
     }
     match name {
         "fs_list" => list(policy, s(args, "path")),
-        "fs_read" => read(policy, s(args, "path"), args.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize),
+        "fs_read" => read(
+            policy,
+            s(args, "path"),
+            args.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize,
+        ),
         "fs_search" => search(policy, s(args, "path"), s(args, "query"), cancel),
-        "fs_write" => write(policy, s(args, "path"), s(args, "content"), args.get("overwrite").and_then(Value::as_bool).unwrap_or(false)),
+        "fs_write" => write(
+            policy,
+            s(args, "path"),
+            s(args, "content"),
+            args.get("overwrite")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        ),
         "run_command" => {
             let cwd = policy.resolve(s(args, "cwd"), false)?;
             if !cwd.is_dir() {
                 return Err("cwd must be a folder".into());
             }
-            let out = crate::sandbox::run(s(args, "command"), &cwd, &policy.folders, true, cancel, Duration::from_secs(120))?;
+            let out = crate::sandbox::run(
+                s(args, "command"),
+                &cwd,
+                &policy.folders,
+                true,
+                cancel,
+                Duration::from_secs(120),
+            )?;
             Ok(out.to_text())
         }
         _ => Err(format!("unknown tool {name}")),
@@ -263,7 +338,10 @@ fn list(policy: &Policy, path: &str) -> Result<String, String> {
         return Err(format!("{} is not a folder", dir.display()));
     }
     let mut rows = Vec::new();
-    let mut entries: Vec<_> = fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten().collect();
+    let mut entries: Vec<_> = fs::read_dir(&dir)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .collect();
     entries.sort_by_key(|e| e.file_name());
     let total = entries.len();
     for e in entries.into_iter().take(LIST_MAX) {
@@ -300,7 +378,8 @@ fn read(policy: &Policy, path: &str, offset: usize) -> Result<String, String> {
     let more = chars.len() > READ_CHARS;
     let part: String = chars.into_iter().take(READ_CHARS).collect();
     Ok(json!({"file": file, "offset": offset, "text": part,
-        "next_offset": if more { Some(offset + READ_CHARS) } else { None }}).to_string())
+        "next_offset": if more { Some(offset + READ_CHARS) } else { None }})
+    .to_string())
 }
 
 fn search(policy: &Policy, path: &str, query: &str, cancel: &AtomicBool) -> Result<String, String> {
@@ -312,7 +391,10 @@ fn search(policy: &Policy, path: &str, query: &str, cancel: &AtomicBool) -> Resu
     let mut stack = vec![(root.clone(), 0usize)];
     let (mut files, mut hits) = (0usize, Vec::new());
     while let Some((dir, depth)) = stack.pop() {
-        if cancel.load(Ordering::Relaxed) || hits.len() >= SEARCH_HITS_MAX || files >= SEARCH_FILES_MAX {
+        if cancel.load(Ordering::Relaxed)
+            || hits.len() >= SEARCH_HITS_MAX
+            || files >= SEARCH_FILES_MAX
+        {
             break;
         }
         let Ok(rd) = fs::read_dir(&dir) else { continue };
@@ -320,7 +402,9 @@ fn search(policy: &Policy, path: &str, query: &str, cancel: &AtomicBool) -> Resu
             let p = e.path();
             let rel = p.strip_prefix(&root).unwrap_or(&p).to_path_buf();
             let name = e.file_name().to_string_lossy().to_string();
-            if blocked(&rel).is_some() || matches!(name.as_str(), ".git" | "node_modules" | "target" | ".cache") {
+            if blocked(&rel).is_some()
+                || matches!(name.as_str(), ".git" | "node_modules" | "target" | ".cache")
+            {
                 continue;
             }
             let Ok(ft) = e.file_type() else { continue };
@@ -353,8 +437,11 @@ fn search(policy: &Policy, path: &str, query: &str, cancel: &AtomicBool) -> Resu
             }
         }
     }
-    Ok(json!({"folder": root, "files_searched": files, "matches": hits,
-        "more": hits.len() >= SEARCH_HITS_MAX}).to_string())
+    Ok(
+        json!({"folder": root, "files_searched": files, "matches": hits,
+        "more": hits.len() >= SEARCH_HITS_MAX})
+        .to_string(),
+    )
 }
 
 fn write(policy: &Policy, path: &str, content: &str, overwrite: bool) -> Result<String, String> {
@@ -367,7 +454,10 @@ fn write(policy: &Policy, path: &str, content: &str, overwrite: bool) -> Result<
     }
     let existed = file.exists();
     if existed && !overwrite {
-        return Err(format!("{} already exists; set overwrite to replace it", file.display()));
+        return Err(format!(
+            "{} already exists; set overwrite to replace it",
+            file.display()
+        ));
     }
     if let Some(parent) = file.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -402,38 +492,67 @@ mod tests {
         symlink(outside.join("secret.txt"), d.join("link.txt")).unwrap();
         let p = policy(MachineAccess::ReadOnly, &d);
         assert!(p.resolve("sub/a.txt", false).is_ok());
-        assert!(p.resolve(&d.join("sub/a.txt").to_string_lossy(), false).is_ok());
-        assert!(p.resolve("link.txt", false).unwrap_err().contains("outside"));
+        assert!(p
+            .resolve(&d.join("sub/a.txt").to_string_lossy(), false)
+            .is_ok());
+        assert!(p
+            .resolve("link.txt", false)
+            .unwrap_err()
+            .contains("outside"));
         assert!(p.resolve("../", false).unwrap_err().contains("outside"));
-        assert!(p.resolve(&outside.join("secret.txt").to_string_lossy(), false).unwrap_err().contains("outside"));
+        assert!(p
+            .resolve(&outside.join("secret.txt").to_string_lossy(), false)
+            .unwrap_err()
+            .contains("outside"));
         assert!(p.resolve("new/../../x", true).is_err());
     }
 
     #[test]
     fn secrets_are_never_readable() {
         let d = tmp("secrets");
-        for f in [".env", ".ssh/id_ed25519", "server.pem", "conf/.env.local", ".aws/credentials"] {
+        for f in [
+            ".env",
+            ".ssh/id_ed25519",
+            "server.pem",
+            "conf/.env.local",
+            ".aws/credentials",
+        ] {
             let path = d.join(f);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, "secret").unwrap();
             let p = policy(MachineAccess::Trusted, &d);
-            assert!(p.resolve(f, false).unwrap_err().starts_with("Not allowed"), "{f}");
+            assert!(
+                p.resolve(f, false).unwrap_err().starts_with("Not allowed"),
+                "{f}"
+            );
         }
         let p = policy(MachineAccess::Trusted, &d);
         let listing = list(&p, "").unwrap();
-        assert!(!listing.contains(".env") && !listing.contains("server.pem") && !listing.contains(".ssh"));
+        assert!(
+            !listing.contains(".env")
+                && !listing.contains("server.pem")
+                && !listing.contains(".ssh")
+        );
     }
 
     #[test]
     fn folders_are_checked_before_sharing() {
         let d = tmp("share");
-        let (keep, refused) = clean_folders(&[d.to_string_lossy().to_string(), "/etc".into(), "/".into(),
-            "relative/path".into(), "/nonexistent-folder-xyz".into()]);
+        let (keep, refused) = clean_folders(&[
+            d.to_string_lossy().to_string(),
+            "/etc".into(),
+            "/".into(),
+            "relative/path".into(),
+            "/nonexistent-folder-xyz".into(),
+        ]);
         assert_eq!(keep, vec![d.to_string_lossy().to_string()]);
         assert_eq!(refused.len(), 4, "{refused:?}");
         if let Some(h) = home() {
             let (keep, _) = clean_folders(&[h.to_string_lossy().to_string()]);
-            assert!(keep.is_empty(), "the whole home folder must not be shareable");
+            assert!(
+                keep.is_empty(),
+                "the whole home folder must not be shareable"
+            );
         }
     }
 
@@ -442,19 +561,44 @@ mod tests {
         let d = tmp("levels");
         let stop = AtomicBool::new(false);
         let ro = policy(MachineAccess::ReadOnly, &d);
-        assert!(run(&ro, "fs_write", &json!({"path": "a.txt", "content": "x"}), &stop).is_err());
+        assert!(run(
+            &ro,
+            "fs_write",
+            &json!({"path": "a.txt", "content": "x"}),
+            &stop
+        )
+        .is_err());
         let off = policy(MachineAccess::Off, &d);
-        assert!(run(&off, "fs_list", &json!({}), &stop).unwrap_err().contains("switched off"));
+        assert!(run(&off, "fs_list", &json!({}), &stop)
+            .unwrap_err()
+            .contains("switched off"));
         let rw = policy(MachineAccess::Trusted, &d);
-        run(&rw, "fs_write", &json!({"path": "notes/a.txt", "content": "Lobster notes\nsecond line"}), &stop).unwrap();
-        assert!(run(&rw, "fs_write", &json!({"path": "notes/a.txt", "content": "y"}), &stop).unwrap_err().contains("already exists"));
+        run(
+            &rw,
+            "fs_write",
+            &json!({"path": "notes/a.txt", "content": "Lobster notes\nsecond line"}),
+            &stop,
+        )
+        .unwrap();
+        assert!(run(
+            &rw,
+            "fs_write",
+            &json!({"path": "notes/a.txt", "content": "y"}),
+            &stop
+        )
+        .unwrap_err()
+        .contains("already exists"));
         let r = run(&rw, "fs_read", &json!({"path": "notes/a.txt"}), &stop).unwrap();
         assert!(r.contains("Lobster notes"));
         let s = run(&rw, "fs_search", &json!({"query": "second"}), &stop).unwrap();
         assert!(s.contains("\"line\":2"), "{s}");
         assert_eq!(tool_defs(MachineAccess::ReadOnly, true).len(), 3);
-        assert!(tool_defs(MachineAccess::Ask, true).iter().all(|(_, ask)| *ask));
-        assert!(tool_defs(MachineAccess::Trusted, false).iter().all(|(t, _)| t["function"]["name"] != "run_command"));
+        assert!(tool_defs(MachineAccess::Ask, true)
+            .iter()
+            .all(|(_, ask)| *ask));
+        assert!(tool_defs(MachineAccess::Trusted, false)
+            .iter()
+            .all(|(t, _)| t["function"]["name"] != "run_command"));
     }
 
     #[test]

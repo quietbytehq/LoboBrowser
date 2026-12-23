@@ -38,7 +38,10 @@ impl Output {
 }
 
 fn bwrap() -> Option<PathBuf> {
-    ["/usr/bin/bwrap", "/bin/bwrap"].iter().map(PathBuf::from).find(|p| p.exists())
+    ["/usr/bin/bwrap", "/bin/bwrap"]
+        .iter()
+        .map(PathBuf::from)
+        .find(|p| p.exists())
 }
 
 /// bubblewrap is installed and can start a sandbox here (it can't inside
@@ -46,7 +49,17 @@ fn bwrap() -> Option<PathBuf> {
 pub fn available() -> bool {
     let Some(b) = bwrap() else { return false };
     Command::new(b)
-        .args(["--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--unshare-all", "--die-with-parent", "/usr/bin/true"])
+        .args([
+            "--ro-bind",
+            "/usr",
+            "/usr",
+            "--symlink",
+            "usr/bin",
+            "/bin",
+            "--unshare-all",
+            "--die-with-parent",
+            "/usr/bin/true",
+        ])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -58,7 +71,12 @@ pub fn available() -> bool {
 fn sandbox_args(cwd: &Path, folders: &[PathBuf], writable: bool) -> Vec<String> {
     let mut a: Vec<String> = Vec::new();
     let mut push = |v: &[&str]| a.extend(v.iter().map(|s| s.to_string()));
-    push(&["--die-with-parent", "--new-session", "--unshare-all", "--clearenv"]);
+    push(&[
+        "--die-with-parent",
+        "--new-session",
+        "--unshare-all",
+        "--clearenv",
+    ]);
     push(&["--ro-bind", "/usr", "/usr"]);
     for top in ["/bin", "/sbin", "/lib", "/lib64", "/lib32"] {
         let p = Path::new(top);
@@ -73,7 +91,18 @@ fn sandbox_args(cwd: &Path, folders: &[PathBuf], writable: bool) -> Vec<String> 
             push(&["--ro-bind", ro, ro]);
         }
     }
-    push(&["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run", "--dir", "/tmp/home"]);
+    push(&[
+        "--proc",
+        "/proc",
+        "--dev",
+        "/dev",
+        "--tmpfs",
+        "/tmp",
+        "--tmpfs",
+        "/run",
+        "--dir",
+        "/tmp/home",
+    ]);
     for f in folders {
         let f = f.to_string_lossy();
         push(&[if writable { "--bind" } else { "--ro-bind" }, &f, &f]);
@@ -123,14 +152,23 @@ fn wait(child: &mut Child, cancel: &AtomicBool, limit: Duration) -> (Option<i32>
 }
 
 /// Run `command` with /bin/sh inside the sandbox.
-pub fn run(command: &str, cwd: &Path, folders: &[PathBuf], writable: bool, cancel: &AtomicBool, limit: Duration) -> Result<Output, String> {
+pub fn run(
+    command: &str,
+    cwd: &Path,
+    folders: &[PathBuf],
+    writable: bool,
+    cancel: &AtomicBool,
+    limit: Duration,
+) -> Result<Output, String> {
     if command.trim().is_empty() {
         return Err("empty command".into());
     }
     if command.len() > 8000 {
         return Err("command too long".into());
     }
-    let b = bwrap().ok_or("Commands need bubblewrap, which is not installed. On Ubuntu: sudo apt install bubblewrap")?;
+    let b = bwrap().ok_or(
+        "Commands need bubblewrap, which is not installed. On Ubuntu: sudo apt install bubblewrap",
+    )?;
     let mut child = Command::new(b)
         .args(sandbox_args(cwd, folders, writable))
         .args(["/bin/sh", "-c", command])
@@ -146,7 +184,10 @@ pub fn run(command: &str, cwd: &Path, folders: &[PathBuf], writable: bool, cance
     let (e, cut2) = err.join().unwrap_or_default();
     let stderr = String::from_utf8_lossy(&e).to_string();
     if code == Some(1) && stderr.starts_with("bwrap:") {
-        return Err(format!("The sandbox could not start ({}). Commands are not available here.", stderr.trim()));
+        return Err(format!(
+            "The sandbox could not start ({}). Commands are not available here.",
+            stderr.trim()
+        ));
     }
     Ok(Output {
         code,
@@ -180,18 +221,59 @@ mod tests {
         std::fs::write(other.join("private.txt"), "private").unwrap();
         let stop = AtomicBool::new(false);
         let folders = vec![shared.clone()];
-        let o = run("echo built > out.txt && cat out.txt && pwd", &shared, &folders, true, &stop, Duration::from_secs(20)).unwrap();
+        let o = run(
+            "echo built > out.txt && cat out.txt && pwd",
+            &shared,
+            &folders,
+            true,
+            &stop,
+            Duration::from_secs(20),
+        )
+        .unwrap();
         assert_eq!(o.code, Some(0), "{}", o.stderr);
         assert!(o.stdout.contains("built"));
-        assert_eq!(std::fs::read_to_string(shared.join("out.txt")).unwrap().trim(), "built");
-        let o = run(&format!("cat {}", other.join("private.txt").display()), &shared, &folders, true, &stop, Duration::from_secs(20)).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(shared.join("out.txt"))
+                .unwrap()
+                .trim(),
+            "built"
+        );
+        let o = run(
+            &format!("cat {}", other.join("private.txt").display()),
+            &shared,
+            &folders,
+            true,
+            &stop,
+            Duration::from_secs(20),
+        )
+        .unwrap();
         assert_ne!(o.code, Some(0), "other folders must be invisible");
         let home = std::env::var("HOME").unwrap();
-        let o = run(&format!("ls {home}/.ssh || echo gone"), &shared, &folders, true, &stop, Duration::from_secs(20)).unwrap();
+        let o = run(
+            &format!("ls {home}/.ssh || echo gone"),
+            &shared,
+            &folders,
+            true,
+            &stop,
+            Duration::from_secs(20),
+        )
+        .unwrap();
         assert!(o.stdout.contains("gone"));
         let o = run("python3 -c \"import socket; socket.create_connection(('1.1.1.1', 53), 3)\" 2>/dev/null && echo NET || echo nonet", &shared, &folders, true, &stop, Duration::from_secs(20)).unwrap();
-        assert!(o.stdout.contains("nonet"), "the sandbox must have no network: {}", o.stdout);
-        let ro = run("touch x 2>/dev/null || echo readonly", &shared, &folders, false, &stop, Duration::from_secs(20)).unwrap();
+        assert!(
+            o.stdout.contains("nonet"),
+            "the sandbox must have no network: {}",
+            o.stdout
+        );
+        let ro = run(
+            "touch x 2>/dev/null || echo readonly",
+            &shared,
+            &folders,
+            false,
+            &stop,
+            Duration::from_secs(20),
+        )
+        .unwrap();
         assert!(ro.stdout.contains("readonly"));
     }
 
@@ -203,7 +285,15 @@ mod tests {
         let shared = tmp("slow");
         let stop = AtomicBool::new(false);
         let t = Instant::now();
-        let o = run("sleep 30", &shared, &[shared.clone()], true, &stop, Duration::from_secs(1)).unwrap();
+        let o = run(
+            "sleep 30",
+            &shared,
+            std::slice::from_ref(&shared),
+            true,
+            &stop,
+            Duration::from_secs(1),
+        )
+        .unwrap();
         assert!(o.timed_out && t.elapsed() < Duration::from_secs(10));
     }
 }

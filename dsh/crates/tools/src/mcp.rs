@@ -39,7 +39,13 @@ impl Drop for Server {
 pub fn slug(s: &str) -> String {
     let t: String = s
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     t.trim_matches('_').to_string()
 }
@@ -77,7 +83,14 @@ impl Server {
                 }
             }
         });
-        let mut s = Server { name: name.to_string(), child, stdin, rx, next_id: 1, tools: Vec::new() };
+        let mut s = Server {
+            name: name.to_string(),
+            child,
+            stdin,
+            rx,
+            next_id: 1,
+            tools: Vec::new(),
+        };
         let never = AtomicBool::new(false);
         s.request(
             "initialize",
@@ -97,7 +110,10 @@ impl Server {
             if let Some(list) = r.get("tools").and_then(Value::as_array) {
                 s.tools.extend(list.iter().cloned());
             }
-            cursor = r.get("nextCursor").and_then(Value::as_str).map(String::from);
+            cursor = r
+                .get("nextCursor")
+                .and_then(Value::as_str)
+                .map(String::from);
             if cursor.is_none() || s.tools.len() > 500 {
                 break;
             }
@@ -118,19 +134,31 @@ impl Server {
             .map_err(|e| format!("{} stopped: {e}", self.name))
     }
 
-    fn request(&mut self, method: &str, params: Value, limit: Duration, cancel: &AtomicBool) -> Result<Value, String> {
+    fn request(
+        &mut self,
+        method: &str,
+        params: Value,
+        limit: Duration,
+        cancel: &AtomicBool,
+    ) -> Result<Value, String> {
         let id = self.next_id;
         self.next_id += 1;
         self.send(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}))?;
         let start = Instant::now();
         loop {
             if cancel.load(Ordering::Relaxed) {
-                let _ = self.send(&json!({"jsonrpc": "2.0", "method": "notifications/cancelled",
-                    "params": {"requestId": id, "reason": "stopped by the user"}}));
+                let _ = self.send(
+                    &json!({"jsonrpc": "2.0", "method": "notifications/cancelled",
+                    "params": {"requestId": id, "reason": "stopped by the user"}}),
+                );
                 return Err("Stopped by the user.".into());
             }
             if start.elapsed() > limit {
-                return Err(format!("{} did not answer {method} in {} s", self.name, limit.as_secs()));
+                return Err(format!(
+                    "{} did not answer {method} in {} s",
+                    self.name,
+                    limit.as_secs()
+                ));
             }
             let msg = match self.rx.recv_timeout(Duration::from_millis(200)) {
                 Ok(m) => m,
@@ -138,11 +166,14 @@ impl Server {
                 Err(RecvTimeoutError::Disconnected) => return Err(format!("{} closed", self.name)),
             };
             // A request from the server (ping, roots/list, sampling…): answer simply.
-            if let (Some(m), Some(rid)) = (msg.get("method").and_then(Value::as_str), msg.get("id")) {
+            if let (Some(m), Some(rid)) = (msg.get("method").and_then(Value::as_str), msg.get("id"))
+            {
                 let reply = match m {
                     "ping" => json!({"jsonrpc": "2.0", "id": rid, "result": {}}),
                     "roots/list" => json!({"jsonrpc": "2.0", "id": rid, "result": {"roots": []}}),
-                    _ => json!({"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": "not supported by Lobster"}}),
+                    _ => {
+                        json!({"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": "not supported by Lobster"}})
+                    }
                 };
                 self.send(&reply)?;
                 continue;
@@ -151,20 +182,52 @@ impl Server {
                 continue; // notification or an old reply
             }
             if let Some(err) = msg.get("error") {
-                return Err(format!("{}: {}", self.name, err.get("message").and_then(Value::as_str).unwrap_or("error")));
+                return Err(format!(
+                    "{}: {}",
+                    self.name,
+                    err.get("message")
+                        .and_then(Value::as_str)
+                        .unwrap_or("error")
+                ));
             }
             return Ok(msg.get("result").cloned().unwrap_or(Value::Null));
         }
     }
 
     /// Call a tool and turn its result into text for the model.
-    pub fn call(&mut self, tool: &str, arguments: Value, cancel: &AtomicBool) -> Result<String, String> {
-        let r = self.request("tools/call", json!({"name": tool, "arguments": arguments}), CALL_TIMEOUT, cancel)?;
+    pub fn call(
+        &mut self,
+        tool: &str,
+        arguments: Value,
+        cancel: &AtomicBool,
+    ) -> Result<String, String> {
+        let r = self.request(
+            "tools/call",
+            json!({"name": tool, "arguments": arguments}),
+            CALL_TIMEOUT,
+            cancel,
+        )?;
         let mut parts = Vec::new();
-        for c in r.get("content").and_then(Value::as_array).into_iter().flatten() {
+        for c in r
+            .get("content")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             match c.get("type").and_then(Value::as_str) {
-                Some("text") => parts.push(c.get("text").and_then(Value::as_str).unwrap_or("").to_string()),
-                Some("resource") => parts.push(c.get("resource").and_then(|r| r.get("text")).and_then(Value::as_str).unwrap_or("[resource]").to_string()),
+                Some("text") => parts.push(
+                    c.get("text")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string(),
+                ),
+                Some("resource") => parts.push(
+                    c.get("resource")
+                        .and_then(|r| r.get("text"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("[resource]")
+                        .to_string(),
+                ),
                 Some(other) => parts.push(format!("[{other} content not shown]")),
                 None => {}
             }
@@ -179,7 +242,11 @@ impl Server {
             text = text.chars().take(RESULT_CHARS).collect::<String>() + "\n…(cut)";
         }
         if r.get("isError").and_then(Value::as_bool) == Some(true) {
-            return Err(if text.is_empty() { "the tool reported an error".into() } else { text });
+            return Err(if text.is_empty() {
+                "the tool reported an error".into()
+            } else {
+                text
+            });
         }
         Ok(text)
     }
@@ -232,14 +299,19 @@ for line in sys.stdin:
         assert_eq!(defs.len(), 2);
         assert_eq!(defs[0].0, "mcp__fake_one__echo");
         let stop = AtomicBool::new(false);
-        assert_eq!(s.call("echo", json!({"text": "lobster"}), &stop).unwrap(), "echo: lobster");
+        assert_eq!(
+            s.call("echo", json!({"text": "lobster"}), &stop).unwrap(),
+            "echo: lobster"
+        );
         assert_eq!(s.call("fail", json!({}), &stop).unwrap_err(), "it broke");
         assert!(s.alive());
     }
 
     #[test]
     fn missing_server_is_a_clear_error() {
-        let e = Server::start("x", "/nonexistent/mcp-server", &[]).err().unwrap();
+        let e = Server::start("x", "/nonexistent/mcp-server", &[])
+            .err()
+            .unwrap();
         assert!(e.contains("could not start"));
     }
 }

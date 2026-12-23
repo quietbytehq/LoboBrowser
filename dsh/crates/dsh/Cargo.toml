@@ -12,6 +12,7 @@ dsh-vault = { path = "../vault" }
 dsh-router = { path = "../router" }
 dsh-gateway = { path = "../gateway" }
 dsh-updater = { path = "../updater" }
+dsh-tools = { path = "../tools" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 zeroize = "1"

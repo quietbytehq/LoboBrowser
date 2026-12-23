@@ -48,18 +48,10 @@ fn bwrap() -> Option<PathBuf> {
 /// some confined environments, such as a strict snap).
 pub fn available() -> bool {
     let Some(b) = bwrap() else { return false };
+    // The same sandbox commands get, with nothing shared.
     Command::new(b)
-        .args([
-            "--ro-bind",
-            "/usr",
-            "/usr",
-            "--symlink",
-            "usr/bin",
-            "/bin",
-            "--unshare-all",
-            "--die-with-parent",
-            "/usr/bin/true",
-        ])
+        .args(sandbox_args(Path::new("/"), &[], false))
+        .args(["/bin/sh", "-c", "true"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -275,6 +267,13 @@ mod tests {
         )
         .unwrap();
         assert!(ro.stdout.contains("readonly"));
+    }
+
+    #[test]
+    fn availability_check_matches_real_runs() {
+        if bwrap().is_some() {
+            assert!(available(), "bwrap is installed, so the check must pass");
+        }
     }
 
     #[test]

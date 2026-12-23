@@ -457,7 +457,7 @@ dependencies = [
 
 [[package]]
 name = "dsh"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "dsh-gateway",
  "dsh-protocol",
@@ -473,7 +473,7 @@ dependencies = [
 
 [[package]]
 name = "dsh-gateway"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "dsh-protocol",
  "regex",
@@ -483,7 +483,7 @@ dependencies = [
 
 [[package]]
 name = "dsh-protocol"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -491,7 +491,7 @@ dependencies = [
 
 [[package]]
 name = "dsh-router"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "dsh-protocol",
  "dsh-vault",
@@ -501,7 +501,7 @@ dependencies = [
 
 [[package]]
 name = "dsh-tools"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "dsh-protocol",
  "serde_json",
@@ -509,7 +509,7 @@ dependencies = [
 
 [[package]]
 name = "dsh-updater"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "dsh-protocol",
  "minisign-verify",
@@ -519,7 +519,7 @@ dependencies = [
 
 [[package]]
 name = "dsh-vault"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "argon2",
  "base64",

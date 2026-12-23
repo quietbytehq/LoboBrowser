@@ -17,7 +17,7 @@
  * alertInLog, setAgentState, renderMarkdown, $.
  */
 
-/* globals ensurePort, port, asks, settings, addBubble, alertInLog, setAgentState, renderMarkdown, $, mode, setMode, refreshButtons, showPrivacyNote, noteUsage */
+/* globals rpc, status, ensurePort, port, asks, settings, addBubble, alertInLog, setAgentState, renderMarkdown, $, mode, setMode, refreshButtons, showPrivacyNote, noteUsage */
 
 // The agent has its own log, so it can keep working while Chat is used.
 const AL = () => $("agent-log");
@@ -501,7 +501,9 @@ function logActivity(entry) {
 
 function summariseArgs(name, args) {
   const a = { ...args };
-  if (typeof a.text === "string") a.text = a.text.length > 60 ? a.text.slice(0, 60) + "…" : a.text;
+  for (const k of ["text", "content", "command"]) {
+    if (typeof a[k] === "string" && a[k].length > 60) a[k] = a[k].slice(0, 60) + "…";
+  }
   return a;
 }
 
@@ -518,7 +520,7 @@ function stepLine(text, kind = "step") {
   return div;
 }
 
-function agentStep(messages) {
+function agentStep(messages, tools) {
   const id = "agent-" + Date.now() + Math.random().toString(16).slice(2, 6);
   agent.running.id = id;
   const bubble = addBubble("assistant", "", AL());
@@ -538,7 +540,7 @@ function agentStep(messages) {
       resolve, reject,
     });
   });
-  port.postMessage({ type: "agent", id, provider: settings.provider, model: settings.model, messages, tools: TOOLS });
+  port.postMessage({ type: "agent", id, provider: settings.provider, model: settings.model, messages, tools });
   return finished.then(done => {
     noteUsage(done.usage);
     bubble.classList.remove("thinking");
@@ -549,8 +551,8 @@ function agentStep(messages) {
 
 async function runAgent(task) {
   if (agent.running) return;
-  if (!agent.enabled) {
-    alertInLog("Switch on tab access first (the switch above), and tick the tabs Lobster AI may use. It can also open new tabs by itself.", AL());
+  if (!agent.enabled && !wantsDshTools()) {
+    alertInLog("Switch on tab access first (the switch above), and tick the tabs Lobster AI may use. It can also open new tabs by itself. Or share folders under “This computer”.", AL());
     return;
   }
   agent.running = { id: null, stopped: false, step: 0, waiting: false, task };
@@ -561,12 +563,15 @@ async function runAgent(task) {
   agent.messages.push({ role: "user", content: task });
   try {
     await ensurePort();
+    await loadDshTools();
+    const tools = [...(agent.enabled ? TOOLS : []), ...agent.dsh.tools];
+    if (!tools.length) throw new Error("No tools are available: switch on tab access or share a folder.");
     for (let step = 0; step < AGENT_MAX_STEPS; step++) {
       if (agent.running.stopped) break;
       agent.running.step = step + 1;
       updateAgentBadge();
       setAgentState("thinking");
-      const { text, calls, cancelled } = await agentStep(agent.messages);
+      const { text, calls, cancelled } = await agentStep(agent.messages, tools);
       if (cancelled || agent.running.stopped) break;
       const assistant = { role: "assistant", content: text || null };
       if (calls.length) {
@@ -581,9 +586,10 @@ async function runAgent(task) {
       for (const call of calls) {
         let args = {};
         try { args = JSON.parse(call.arguments || "{}"); } catch (e) { args = {}; }
-        const label = actionLabel(call.name, args);
+        const dshTool = isDshTool(call.name);
+        const label = dshTool ? dshLabel(call.name, args) : actionLabel(call.name, args);
         let result;
-        const risky = isRisky(call.name, args);
+        const risky = dshTool ? dshRisky(call.name) : isRisky(call.name, args);
         const logged = { kind: "action", tool: call.name, args: summariseArgs(call.name, args), label };
         if (agent.running.stopped) {
           result = { error: "Stopped by the user." };
@@ -596,7 +602,7 @@ async function runAgent(task) {
           const line = stepLine("● " + label + "…");
           setAgentState("acting");
           try {
-            result = await runTool(call.name, args);
+            result = dshTool ? await runDshTool(call.name, call.arguments, risky) : await runTool(call.name, args);
             line.textContent = "✓ " + label;
             logged.outcome = risky ? "allowed" : "ok";
           } catch (e) {
@@ -712,4 +718,208 @@ document.addEventListener("DOMContentLoaded", () => {
   browser.runtime.onMessage.addListener(m => {
     if (m && m.type === "shared-changed") loadAgentState().then(renderTabList);
   });
+});
+
+// ---------------------------------------------------------------------------
+// This computer: shared folders, sandboxed commands and MCP servers (v0.10).
+// DSH runs these tools and enforces the rules again on its side: folders are
+// checked, secrets refused, commands sandboxed, and a tool that needs the
+// user's Allow is refused unless the Allow was given here.
+// ---------------------------------------------------------------------------
+
+const READ_TOOLS = new Set(["fs_list", "fs_read", "fs_search"]);
+const REA_PRESET = { name: "rea", command: "npx", args: ["-y", "rea-agents@7.1.0", "mcp"], enabled: true, auto_approve: false };
+agent.dsh = { tools: [], ask: new Map() };
+
+function isDshTool(name) {
+  return agent.dsh.ask.has(name);
+}
+
+function wantsDshTools() {
+  if (!settings) return false;
+  const machine = settings.machine_access && settings.machine_access !== "off" && (settings.trusted_folders || []).length > 0;
+  return machine || (settings.mcp_servers || []).some(m => m.enabled);
+}
+
+async function loadDshTools() {
+  agent.dsh = { tools: [], ask: new Map() };
+  if (!wantsDshTools()) return [];
+  const reply = await rpc({ type: "list_tools" }, ["tools"], 180000);
+  for (const t of reply.tools) {
+    agent.dsh.tools.push(t.definition);
+    agent.dsh.ask.set(t.definition.function.name, !!t.ask);
+  }
+  for (const e of reply.errors || []) stepLine("⚠ " + e, "step warn");
+  return reply.errors || [];
+}
+
+function dshRisky(name) {
+  if (agent.dsh.ask.get(name)) return true;
+  return agent.askEvery && !READ_TOOLS.has(name);
+}
+
+function short(s, n = 80) {
+  s = String(s || "");
+  return s.length > n ? s.slice(0, n) + "…" : s;
+}
+
+function dshLabel(name, args) {
+  switch (name) {
+    case "fs_list": return `Listing folder ${args.path || "(shared folder)"}`;
+    case "fs_read": return `Reading file ${args.path}`;
+    case "fs_search": return `Searching files for “${short(args.query, 40)}”`;
+    case "fs_write": return `Writing file ${args.path} (${String(args.content || "").length} characters${args.overwrite ? ", replacing it" : ""})`;
+    case "run_command": return `Running \`${short(args.command, 120)}\` in the sandbox`;
+    default: {
+      const m = /^mcp__(.+?)__(.+)$/.exec(name);
+      return m ? `Using ${m[2]} (${m[1]})` : name;
+    }
+  }
+}
+
+function runDshTool(name, argText, approved) {
+  const id = "tool-" + Date.now() + Math.random().toString(16).slice(2, 6);
+  if (agent.running) agent.running.id = id;
+  return new Promise((resolve, reject) => {
+    asks.set(id, { onDelta() {}, resolve, reject });
+    port.postMessage({ type: "run_tool", id, name, arguments: argText || "{}", approved: !!approved });
+  }).then(r => {
+    if (r.error) throw new Error(r.error);
+    let output = r.content;
+    try { output = JSON.parse(r.content); } catch (e) { /* plain text */ }
+    return { output };
+  });
+}
+
+// ---------- the panel ----------
+
+const ACCESS_TEXT = {
+  off: "off",
+  read_only: "read only",
+  ask: "asks before writing or running",
+  trusted: "trusted folders",
+};
+
+function computerStatus(text, kind) {
+  const el = $("computer-status");
+  el.hidden = !text;
+  el.textContent = text || "";
+  el.className = "status" + (kind ? " " + kind : "");
+}
+
+function renderComputer() {
+  if (!settings || !$("computer-box")) return;
+  const access = settings.machine_access || "off";
+  for (const r of document.querySelectorAll('input[name="machine-access"]')) r.checked = r.value === access;
+  if (document.activeElement !== $("machine-folders")) $("machine-folders").value = (settings.trusted_folders || []).join("\n");
+  const servers = settings.mcp_servers || [];
+  const on = servers.filter(m => m.enabled).length;
+  $("computer-summary").textContent = `🖥 This computer: ${ACCESS_TEXT[access] || access}` + (on ? ` · ${on} MCP server${on === 1 ? "" : "s"}` : "");
+  $("sandbox-note").textContent = status && status.sandbox === false
+    ? "Commands can't run here: install bubblewrap (sudo apt install bubblewrap). Reading and writing files still works."
+    : "Commands run in a sandbox: only the shared folders exist, there is no network, and they stop after 2 minutes.";
+  const list = $("mcp-list");
+  list.replaceChildren(...servers.map((m, i) => {
+    const row = document.createElement("div");
+    row.className = "mcp-row";
+    const en = document.createElement("input");
+    en.type = "checkbox";
+    en.checked = m.enabled;
+    en.title = "Use this server";
+    en.addEventListener("change", () => saveMcp(servers.map((s, j) => j === i ? { ...s, enabled: en.checked } : s)));
+    const name = document.createElement("span");
+    name.className = "mcp-name";
+    name.textContent = m.name;
+    name.title = [m.command, ...m.args].join(" ");
+    const auto = document.createElement("label");
+    auto.className = "mcp-auto";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = m.auto_approve;
+    box.addEventListener("change", () => saveMcp(servers.map((s, j) => j === i ? { ...s, auto_approve: box.checked } : s)));
+    auto.append(box, " no asking");
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "ghost";
+    del.textContent = "✕";
+    del.title = "Remove";
+    del.addEventListener("click", () => saveMcp(servers.filter((_, j) => j !== i)));
+    row.append(en, name, auto, del);
+    return row;
+  }));
+  $("mcp-rea").hidden = servers.some(m => m.name === "rea");
+}
+
+// Split a command line into words, honouring simple quotes.
+function splitCommand(line) {
+  const words = [];
+  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
+  let m;
+  while ((m = re.exec(line))) words.push(m[1] ?? m[2] ?? m[3]);
+  return words;
+}
+
+async function saveMachine() {
+  const access = (document.querySelector('input[name="machine-access"]:checked') || {}).value || "off";
+  const folders = $("machine-folders").value.split("\n").map(s => s.trim()).filter(Boolean);
+  try {
+    const r = await rpc({ type: "set_machine", access, folders }, ["machine"]);
+    settings.machine_access = r.access;
+    settings.trusted_folders = r.folders;
+    if (status) status.sandbox = r.sandbox;
+    renderComputer();
+    $("machine-folders").value = r.folders.join("\n");
+    computerStatus(r.refused.length ? "Not shared: " + r.refused.join("; ") : "Saved.", r.refused.length ? "error" : "ok");
+  } catch (e) {
+    computerStatus(e.message, "error");
+  }
+}
+
+async function saveMcp(servers) {
+  try {
+    const r = await rpc({ type: "set_mcp_servers", servers }, ["settings"]);
+    settings = r.settings;
+    renderComputer();
+    computerStatus("Saved.", "ok");
+  } catch (e) {
+    computerStatus(e.message, "error");
+    renderComputer();
+  }
+}
+
+async function addMcp() {
+  const name = $("mcp-name").value.trim();
+  const words = splitCommand($("mcp-command").value.trim());
+  if (!name || !words.length) {
+    computerStatus("Give the server a name and the command that starts it.", "error");
+    return;
+  }
+  await saveMcp([...(settings.mcp_servers || []), { name, command: words[0], args: words.slice(1), enabled: true, auto_approve: false }]);
+  $("mcp-name").value = "";
+  $("mcp-command").value = "";
+}
+
+async function checkTools() {
+  computerStatus("Starting the servers and listing tools (the first start can take a minute)…");
+  try {
+    await ensurePort();
+    const errors = await loadDshTools();
+    const n = agent.dsh.tools.length;
+    computerStatus(`${n} tool${n === 1 ? "" : "s"} ready` + (errors.length ? `. Problems: ${errors.join("; ")}` : "."), errors.length ? "error" : "ok");
+  } catch (e) {
+    computerStatus(e.message, "error");
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  if (!$("computer-box")) return;
+  let tries = 0;
+  const wait = setInterval(() => {
+    if (settings || ++tries > 120) { clearInterval(wait); renderComputer(); }
+  }, 500);
+  $("computer-box").addEventListener("toggle", renderComputer);
+  $("machine-save").addEventListener("click", saveMachine);
+  $("mcp-add").addEventListener("click", addMcp);
+  $("mcp-rea").addEventListener("click", () => saveMcp([...(settings.mcp_servers || []), { ...REA_PRESET }]));
+  $("tools-check").addEventListener("click", checkTools);
 });

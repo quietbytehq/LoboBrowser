@@ -499,6 +499,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dsh-tools"
+version = "0.9.0"
+dependencies = [
+ "dsh-protocol",
+ "serde_json",
+]
+
+[[package]]
 name = "dsh-updater"
 version = "0.9.0"
 dependencies = [

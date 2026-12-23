@@ -10,6 +10,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -23,6 +24,8 @@ pub struct Server {
     child: Child,
     stdin: ChildStdin,
     rx: Receiver<Value>,
+    /// The last lines the server wrote to stderr, to explain a failed start.
+    stderr: Arc<Mutex<String>>,
     next_id: u64,
     /// Tools as the server describes them (name, description, inputSchema).
     pub tools: Vec<Value>,
@@ -66,11 +69,28 @@ impl Server {
             .env_remove("DSH_CONFIG_DIR")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| format!("could not start {command}: {e}"))?;
         let stdin = child.stdin.take().ok_or("no stdin")?;
         let stdout = child.stdout.take().ok_or("no stdout")?;
+        let stderr = Arc::new(Mutex::new(String::new()));
+        if let Some(err) = child.stderr.take() {
+            let keep = stderr.clone();
+            thread::spawn(move || {
+                for line in BufReader::new(err).lines() {
+                    let Ok(line) = line else { break };
+                    let mut k = keep.lock().unwrap();
+                    k.push_str(line.trim_end());
+                    k.push('\n');
+                    if k.len() > 2000 {
+                        let cut = k.len() - 1500;
+                        let cut = (cut..k.len()).find(|i| k.is_char_boundary(*i)).unwrap_or(0);
+                        k.drain(..cut);
+                    }
+                }
+            });
+        }
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             for line in BufReader::new(stdout).lines() {
@@ -88,6 +108,7 @@ impl Server {
             child,
             stdin,
             rx,
+            stderr,
             next_id: 1,
             tools: Vec::new(),
         };
@@ -125,13 +146,35 @@ impl Server {
         matches!(self.child.try_wait(), Ok(None))
     }
 
+    /// Why the server stopped, with the last thing it printed.
+    fn closed(&self) -> String {
+        thread::sleep(Duration::from_millis(200)); // let the stderr reader catch up
+        let tail = self.stderr.lock().unwrap();
+        let last: Vec<&str> = tail.lines().filter(|l| !l.trim().is_empty()).collect();
+        let last = last[last.len().saturating_sub(3)..].join(" | ");
+        if last.is_empty() {
+            format!("{} stopped", self.name)
+        } else {
+            format!(
+                "{} stopped: {}",
+                self.name,
+                last.chars().take(400).collect::<String>()
+            )
+        }
+    }
+
     fn send(&mut self, msg: &Value) -> Result<(), String> {
         let mut line = msg.to_string();
         line.push('\n');
-        self.stdin
+        if self
+            .stdin
             .write_all(line.as_bytes())
             .and_then(|_| self.stdin.flush())
-            .map_err(|e| format!("{} stopped: {e}", self.name))
+            .is_err()
+        {
+            return Err(self.closed());
+        }
+        Ok(())
     }
 
     fn request(
@@ -163,7 +206,7 @@ impl Server {
             let msg = match self.rx.recv_timeout(Duration::from_millis(200)) {
                 Ok(m) => m,
                 Err(RecvTimeoutError::Timeout) => continue,
-                Err(RecvTimeoutError::Disconnected) => return Err(format!("{} closed", self.name)),
+                Err(RecvTimeoutError::Disconnected) => return Err(self.closed()),
             };
             // A request from the server (ping, roots/list, sampling…): answer simply.
             if let (Some(m), Some(rid)) = (msg.get("method").and_then(Value::as_str), msg.get("id"))
@@ -305,6 +348,21 @@ for line in sys.stdin:
         );
         assert_eq!(s.call("fail", json!({}), &stop).unwrap_err(), "it broke");
         assert!(s.alive());
+    }
+
+    #[test]
+    fn a_crashing_server_says_why() {
+        let e = Server::start(
+            "broken",
+            "sh",
+            &[
+                "-c".into(),
+                "echo 'needs a newer Node.js' >&2; exit 1".into(),
+            ],
+        )
+        .err()
+        .unwrap();
+        assert!(e.contains("needs a newer Node.js"), "{e}");
     }
 
     #[test]

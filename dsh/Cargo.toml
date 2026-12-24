@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/dsh", "crates/protocol", "crates/vault", "crates/router", "crates/gateway", "crates/updater"]
+members = ["crates/dsh", "crates/protocol", "crates/vault", "crates/router", "crates/gateway", "crates/updater", "crates/tools"]
 
 [workspace.package]
-version = "0.9.0"
+version = "0.10.0"
 edition = "2021"
 license = "MPL-2.0"
 repository = "https://github.com/quietbytehq/LoboBrowser"

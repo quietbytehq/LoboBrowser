@@ -62,6 +62,7 @@ LoboBrowser/
 │       ├── protocol/   Messages between the browser and DSH (native messaging)
 │       ├── vault/      API key vault on top of the OS keychain
 │       ├── router/     Sends each request to the chosen model provider
+│       ├── tools/      Agent tools on this computer: shared folders, sandbox, MCP client
 │       └── gateway/    Privacy gateway and spending limits
 ├── docs/               Architecture, build, performance and DSH guides
 └── assets/             Logo and artwork
@@ -74,6 +75,8 @@ See [docs/BUILD.md](docs/BUILD.md). In short: a Linux machine with about 40 GB o
 ## AI sidebar and DSH
 
 How the sidebar, DSH and the key vault fit together: [docs/DSH.md](docs/DSH.md).
+
+The agent can also work in folders you share, run commands in a sandbox and use MCP tools such as REA: [docs/COMPUTER.md](docs/COMPUTER.md).
 
 ## Roadmap
 

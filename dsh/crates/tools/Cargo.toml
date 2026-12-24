@@ -1,0 +1,13 @@
+[package]
+name = "dsh-tools"
+description = "Computer tools for the Lobster agent: shared folders, a bubblewrap sandbox and MCP servers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+dsh-protocol = { path = "../protocol" }
+serde_json = { workspace = true }
+
+[dev-dependencies]

@@ -38,7 +38,7 @@ function touch() {
 
 function onMessage(msg) {
   touch();
-  if (["delta", "done", "error", "tool_calls", "privacy"].includes(msg.type) && msg.id) {
+  if (["delta", "done", "error", "tool_calls", "privacy", "tool_result"].includes(msg.type) && msg.id) {
     const a = asks.get(msg.id);
     if (!a) return;
     if (msg.type === "delta") {
@@ -49,7 +49,7 @@ function onMessage(msg) {
       if (a.onToolCalls) a.onToolCalls(msg.calls);
     } else {
       asks.delete(msg.id);
-      if (msg.type === "done") a.resolve(msg);
+      if (msg.type === "done" || msg.type === "tool_result") a.resolve(msg);
       else a.reject(new Error(msg.message));
     }
     return;

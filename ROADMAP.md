@@ -71,10 +71,10 @@ Each phase ends in a tagged GitHub release. Estimates are rough, part-time.
 - [x] Web agent: read, fill and click, with approval before each submit or send (v0.3)
 - [x] Compare answers from up to three models side by side (v0.7)
 - [x] Background agent tasks: the agent keeps working in its own log while you chat or compare (v0.9)
-- [ ] MCP support in DSH, starting with the REA reverse-engineering tools
-- [ ] Machine access levels: Off, Read-only, Ask every time, Trusted folders
+- [x] MCP support in DSH, starting with the REA reverse-engineering tools (v0.10)
+- [x] Machine access levels: Off, Read-only, Ask every time, Trusted folders (v0.10)
 - [x] Full action log of the agent, with export (v0.8)
-- [ ] Sandboxed commands (bubblewrap) with a stop button (v0.10)
+- [x] Sandboxed commands (bubblewrap) with a stop button (v0.10)
 - [x] Throbber states: acting, waiting for approval (v0.8)
 - [x] Prompt-injection defences: hidden text not read, tool results marked as untrusted, injection warnings, data-in-address guard (v0.8)
 - [ ] Prompt-injection test pages (`browser/tests/agent-injection`), all passing with real models

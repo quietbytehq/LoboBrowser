@@ -196,6 +196,30 @@
         <div id="agent-tabs" class="tab-list"></div>
         <p class="note">Or right-click a tab → “Share with Lobster AI”. Tabs it opens itself are shared and marked automatically.</p>
       </details>
+      <details id="computer-box" class="computer">
+        <summary id="computer-summary">🖥 This computer: off</summary>
+        <p class="note">Let the agent work with files in folders you choose. It never sees other folders, your home folder as a whole, or secrets such as keys and passwords.</p>
+        <label class="check radio"><input type="radio" name="machine-access" value="off"> <span><strong>Off</strong></span></label>
+        <label class="check radio"><input type="radio" name="machine-access" value="read_only"> <span><strong>Read only</strong>: list, read and search files</span></label>
+        <label class="check radio"><input type="radio" name="machine-access" value="ask"> <span><strong>Ask me</strong>: also write files and run commands, each after your Allow</span></label>
+        <label class="check radio"><input type="radio" name="machine-access" value="trusted"> <span><strong>Trusted</strong>: write and run without asking</span></label>
+        <label>Shared folders (one per line)
+          <textarea id="machine-folders" rows="2" spellcheck="false" placeholder="~/projects/my-app"></textarea>
+        </label>
+        <p class="note" id="sandbox-note"></p>
+        <div class="row"><button id="machine-save" type="button">Save</button></div>
+        <h3>MCP servers</h3>
+        <p class="note">Programs that give the agent more tools. They run on this computer with your access, so each use asks first unless you tick “no asking”.</p>
+        <div id="mcp-list"></div>
+        <div class="row"><button id="mcp-rea" type="button" class="ghost" title="REA: reverse-engineering and binary analysis agents (needs Node.js)">+ REA (binary analysis)</button></div>
+        <label>Name <input id="mcp-name" type="text" placeholder="my-tools" spellcheck="false"></label>
+        <label>Command <input id="mcp-command" type="text" placeholder="npx -y some-mcp-server" spellcheck="false"></label>
+        <div class="row">
+          <button id="tools-check" type="button" class="ghost">Check tools</button>
+          <button id="mcp-add" type="button">Add server</button>
+        </div>
+        <div class="status" id="computer-status" hidden></div>
+      </details>
       <label class="check"><input type="checkbox" id="agent-ask-every"> Ask before every action</label>
       <p class="note">Lobster AI always asks before submitting, buying, sending, logging in or downloading, and never types passwords.</p>
     </div>
@@ -208,7 +232,7 @@
       <p class="hello">Ask anything, or ask about the page you are on.</p>
     </div>
     <div id="agent-log" aria-live="polite" hidden>
-      <p class="hello">Tell Lobster AI what to do. It keeps working if you switch to Chat.</p>
+      <p class="hello">Tell Lobster AI what to do, on the web or in folders you shared. It keeps working if you switch to Chat.</p>
     </div>
     <form id="ask-form">
       <label class="check" id="use-page-row"><input type="checkbox" id="use-page" checked> Include this page</label>

@@ -62,6 +62,52 @@ pub enum PrivacyLevel {
     Lite,
 }
 
+/// How much of this computer the agent may use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum MachineAccess {
+    /// No access (the default).
+    #[default]
+    Off,
+    /// List, read and search files in the shared folders.
+    ReadOnly,
+    /// Also write files and run commands in the sandbox, each after the user's Allow.
+    Ask,
+    /// Write and run in the shared folders without asking each time.
+    Trusted,
+}
+
+/// An MCP server the agent can use (started by DSH as a local program).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct McpServer {
+    /// Short name shown to the user and used in tool names.
+    pub name: String,
+    /// Program to start, for example `npx`.
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    /// Run this server's tools without asking each time.
+    #[serde(default)]
+    pub auto_approve: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// A tool from this computer or an MCP server, as offered to the agent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolInfo {
+    /// OpenAI-style tool definition.
+    pub definition: serde_json::Value,
+    /// `machine` or the MCP server's name.
+    pub source: String,
+    /// The user must allow each call.
+    pub ask: bool,
+}
+
 /// User settings kept by DSH (never contains keys).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
@@ -83,6 +129,15 @@ pub struct Settings {
     /// Daily token limit per provider id; missing or 0 means no limit.
     #[serde(default)]
     pub daily_caps: BTreeMap<String, u64>,
+    /// How much of this computer the agent may use.
+    #[serde(default)]
+    pub machine_access: MachineAccess,
+    /// Folders the agent may use (absolute paths).
+    #[serde(default)]
+    pub trusted_folders: Vec<String>,
+    /// MCP servers the agent may use.
+    #[serde(default)]
+    pub mcp_servers: Vec<McpServer>,
 }
 
 fn default_provider() -> String {
@@ -98,6 +153,9 @@ impl Default for Settings {
             privacy: PrivacyLevel::default(),
             private_terms: Vec::new(),
             daily_caps: BTreeMap::new(),
+            machine_access: MachineAccess::default(),
+            trusted_folders: Vec::new(),
+            mcp_servers: Vec::new(),
         }
     }
 }
@@ -183,6 +241,26 @@ pub enum Request {
         /// OpenAI-style tool definitions.
         #[serde(default)]
         tools: Vec<serde_json::Value>,
+    },
+    /// Set how much of this computer the agent may use, and which folders.
+    SetMachine {
+        access: MachineAccess,
+        #[serde(default)]
+        folders: Vec<String>,
+    },
+    /// Replace the list of MCP servers (stops servers that were removed or changed).
+    SetMcpServers { servers: Vec<McpServer> },
+    /// Tools from this computer and the enabled MCP servers (starts servers as needed).
+    ListTools,
+    /// Run one of those tools. `approved` says the user allowed this call.
+    RunTool {
+        id: String,
+        name: String,
+        /// JSON-encoded arguments, as the model produced them.
+        #[serde(default)]
+        arguments: String,
+        #[serde(default)]
+        approved: bool,
     },
     /// Is a newer Lobster available, and can this copy install it?
     UpdateCheck,
@@ -324,6 +402,9 @@ pub enum Response {
         /// A PIN is set and has not been entered in this session.
         #[serde(default)]
         locked: bool,
+        /// Bubblewrap works here, so the agent can run commands.
+        #[serde(default)]
+        sandbox: bool,
     },
     /// A key backup: the encrypted file's contents.
     KeysExported {
@@ -333,6 +414,36 @@ pub enum Response {
     /// Keys restored from a backup.
     KeysImported {
         providers: Vec<String>,
+    },
+    /// Machine access after `SetMachine`.
+    Machine {
+        access: MachineAccess,
+        folders: Vec<String>,
+        /// Folders that were refused, with the reason.
+        #[serde(default)]
+        refused: Vec<String>,
+        /// Bubblewrap works on this computer, so commands can run.
+        sandbox: bool,
+    },
+    /// Tools the agent may use now, and servers that failed to start.
+    Tools {
+        tools: Vec<ToolInfo>,
+        #[serde(default)]
+        errors: Vec<String>,
+        /// MCP tools kept back because there are too many to send at once;
+        /// the agent reaches them with `find_tools`.
+        #[serde(default)]
+        on_demand: usize,
+    },
+    /// Result of a `RunTool` (`error` set when it failed).
+    ToolResult {
+        id: String,
+        content: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+        /// Tools that `find_tools` made available for the next steps.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        tools: Vec<ToolInfo>,
     },
     /// Lock state after `SetPin`, `Unlock` or `Lock`.
     LockState {
@@ -507,6 +618,29 @@ mod tests {
                 .unwrap();
         assert_eq!(s.privacy, PrivacyLevel::Lite);
         assert!(s.daily_caps.is_empty());
+        assert_eq!(s.machine_access, MachineAccess::Off);
+        assert!(s.mcp_servers.is_empty());
+    }
+
+    #[test]
+    fn mcp_server_defaults() {
+        let m: McpServer = serde_json::from_str(
+            r#"{"name":"rea","command":"npx","args":["-y","rea-agents","mcp"]}"#,
+        )
+        .unwrap();
+        assert!(m.enabled);
+        assert!(!m.auto_approve);
+        let r: Request = serde_json::from_str(
+            r#"{"type":"set_machine","access":"read_only","folders":["/tmp/x"]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            r,
+            Request::SetMachine {
+                access: MachineAccess::ReadOnly,
+                folders: vec!["/tmp/x".into()]
+            }
+        );
     }
 
     #[test]

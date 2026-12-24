@@ -430,6 +430,10 @@ pub enum Response {
         tools: Vec<ToolInfo>,
         #[serde(default)]
         errors: Vec<String>,
+        /// MCP tools kept back because there are too many to send at once;
+        /// the agent reaches them with `find_tools`.
+        #[serde(default)]
+        on_demand: usize,
     },
     /// Result of a `RunTool` (`error` set when it failed).
     ToolResult {
@@ -437,6 +441,9 @@ pub enum Response {
         content: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
+        /// Tools that `find_tools` made available for the next steps.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        tools: Vec<ToolInfo>,
     },
     /// Lock state after `SetPin`, `Unlock` or `Lock`.
     LockState {

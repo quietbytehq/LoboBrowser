@@ -40,6 +40,8 @@ Commands need bubblewrap: `sudo apt install bubblewrap`. Without it, Lobster sti
 
 [MCP](https://modelcontextprotocol.io) servers are programs that give the agent more tools. Add one with a name and the command that starts it (for example `npx -y some-mcp-server`), or press **+ REA (binary analysis)** to add the [REA](https://www.npmjs.com/package/rea-agents) reverse-engineering agents (needs Node.js; the first start downloads it and can take a minute).
 
+Some servers have many tools (REA has about 285, and model providers accept at most 128 per request). When the MCP servers offer more than 30 tools, the agent gets a **find_tools** tool instead: it searches the tools by keyword and the matches become available from its next step.
+
 MCP servers run **as you, outside the sandbox**, with your access. Only add servers you trust. Each MCP tool asks for your Allow unless you tick **no asking** for that server. **Check tools** starts the servers and shows how many tools are ready.
 
 ## What is logged

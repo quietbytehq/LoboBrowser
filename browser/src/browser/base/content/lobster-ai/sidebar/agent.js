@@ -564,14 +564,14 @@ async function runAgent(task) {
   try {
     await ensurePort();
     await loadDshTools();
-    const tools = [...(agent.enabled ? TOOLS : []), ...agent.dsh.tools];
-    if (!tools.length) throw new Error("No tools are available: switch on tab access or share a folder.");
+    const stepTools = () => [...(agent.enabled ? TOOLS : []), ...agent.dsh.tools];
+    if (!stepTools().length) throw new Error("No tools are available: switch on tab access or share a folder.");
     for (let step = 0; step < AGENT_MAX_STEPS; step++) {
       if (agent.running.stopped) break;
       agent.running.step = step + 1;
       updateAgentBadge();
       setAgentState("thinking");
-      const { text, calls, cancelled } = await agentStep(agent.messages, tools);
+      const { text, calls, cancelled } = await agentStep(agent.messages, stepTools());
       if (cancelled || agent.running.stopped) break;
       const assistant = { role: "assistant", content: text || null };
       if (calls.length) {
@@ -727,9 +727,10 @@ document.addEventListener("DOMContentLoaded", () => {
 // user's Allow is refused unless the Allow was given here.
 // ---------------------------------------------------------------------------
 
-const READ_TOOLS = new Set(["fs_list", "fs_read", "fs_search"]);
+const READ_TOOLS = new Set(["fs_list", "fs_read", "fs_search", "find_tools"]);
+const FOUND_MAX = 60; // tools loaded with find_tools that stay offered
 const REA_PRESET = { name: "rea", command: "npx", args: ["-y", "rea-agents@7.1.0", "mcp"], enabled: true, auto_approve: false };
-agent.dsh = { tools: [], ask: new Map() };
+agent.dsh = { tools: [], ask: new Map(), found: [], onDemand: 0 };
 
 function isDshTool(name) {
   return agent.dsh.ask.has(name);
@@ -742,15 +743,33 @@ function wantsDshTools() {
 }
 
 async function loadDshTools() {
-  agent.dsh = { tools: [], ask: new Map() };
+  agent.dsh = { tools: [], ask: new Map(), found: [], onDemand: 0 };
   if (!wantsDshTools()) return [];
   const reply = await rpc({ type: "list_tools" }, ["tools"], 180000);
+  agent.dsh.onDemand = reply.on_demand || 0;
   for (const t of reply.tools) {
     agent.dsh.tools.push(t.definition);
     agent.dsh.ask.set(t.definition.function.name, !!t.ask);
   }
   for (const e of reply.errors || []) stepLine("⚠ " + e, "step warn");
   return reply.errors || [];
+}
+
+// Tools found with find_tools join the list for the following steps; the
+// oldest found ones drop out so the list stays within providers' limits.
+function addFoundTools(found) {
+  for (const t of found) {
+    const name = t.definition.function.name;
+    if (agent.dsh.ask.has(name)) continue;
+    agent.dsh.tools.push(t.definition);
+    agent.dsh.ask.set(name, !!t.ask);
+    agent.dsh.found.push(name);
+  }
+  while (agent.dsh.found.length > FOUND_MAX) {
+    const old = agent.dsh.found.shift();
+    agent.dsh.ask.delete(old);
+    agent.dsh.tools = agent.dsh.tools.filter(d => d.function.name !== old);
+  }
 }
 
 function dshRisky(name) {
@@ -765,6 +784,7 @@ function short(s, n = 80) {
 
 function dshLabel(name, args) {
   switch (name) {
+    case "find_tools": return `Looking for tools: “${short(args.query, 40) || "all"}”`;
     case "fs_list": return `Listing folder ${args.path || "(shared folder)"}`;
     case "fs_read": return `Reading file ${args.path}`;
     case "fs_search": return `Searching files for “${short(args.query, 40)}”`;
@@ -785,6 +805,7 @@ function runDshTool(name, argText, approved) {
     port.postMessage({ type: "run_tool", id, name, arguments: argText || "{}", approved: !!approved });
   }).then(r => {
     if (r.error) throw new Error(r.error);
+    if (r.tools && r.tools.length) addFoundTools(r.tools);
     let output = r.content;
     try { output = JSON.parse(r.content); } catch (e) { /* plain text */ }
     return { output };
@@ -905,7 +926,8 @@ async function checkTools() {
     await ensurePort();
     const errors = await loadDshTools();
     const n = agent.dsh.tools.length;
-    computerStatus(`${n} tool${n === 1 ? "" : "s"} ready` + (errors.length ? `. Problems: ${errors.join("; ")}` : "."), errors.length ? "error" : "ok");
+    const more = agent.dsh.onDemand ? ` (+${agent.dsh.onDemand} more the agent looks up when needed)` : "";
+    computerStatus(`${n} tool${n === 1 ? "" : "s"} ready${more}` + (errors.length ? `. Problems: ${errors.join("; ")}` : "."), errors.length ? "error" : "ok");
   } catch (e) {
     computerStatus(e.message, "error");
   }

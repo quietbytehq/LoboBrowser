@@ -330,6 +330,8 @@ struct State {
     mcp: Mutex<HashMap<String, McpEntry>>,
     /// Model-facing MCP tool name -> (server name, the server's own tool name).
     mcp_tools: Mutex<HashMap<String, (String, String)>>,
+    /// Every MCP tool, for `find_tools` when there are too many to send at once.
+    mcp_catalog: Mutex<Vec<ToolInfo>>,
     /// Bubblewrap works here (checked once, on first use).
     sandbox: std::sync::OnceLock<bool>,
 }
@@ -344,6 +346,88 @@ impl State {
 type McpEntry = (McpServer, Arc<Mutex<mcp::Server>>);
 
 const MAX_MCP_SERVERS: usize = 10;
+/// Up to this many MCP tools are sent to the model directly. Above it (REA
+/// alone has about 285, and providers accept 128 at most) the agent gets
+/// `find_tools` and loads the tools it needs.
+const MCP_DIRECT_MAX: usize = 30;
+const FIND_LIMIT: usize = 12;
+
+fn find_tools_def() -> serde_json::Value {
+    serde_json::json!({"type": "function", "function": {
+        "name": "find_tools",
+        "description": "Search the extra tools from the user's MCP servers (for example REA binary analysis) by keywords. \
+The best matches become available from your next step. Call it with an empty query to see all tool names.",
+        "parameters": {"type": "object", "properties": {"query": {"type": "string",
+            "description": "Keywords, for example 'strings', 'decompile function', 'cross references'"}}, "required": []}}})
+}
+
+/// Rank catalog tools against the query words (name matches count double).
+/// Returns the text for the model and the tools to make available.
+fn find_tools(catalog: &[ToolInfo], query: &str) -> (String, Vec<ToolInfo>) {
+    let name_of = |t: &ToolInfo| {
+        t.definition["function"]["name"]
+            .as_str()
+            .unwrap_or("")
+            .to_string()
+    };
+    let words: Vec<String> = query
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.len() > 1)
+        .map(String::from)
+        .collect();
+    if words.is_empty() {
+        let names: Vec<String> = catalog.iter().map(name_of).collect();
+        let text = serde_json::json!({"count": names.len(), "tools": names,
+            "note": "Call find_tools with keywords to load the tools you need."});
+        return (text.to_string(), Vec::new());
+    }
+    let mut scored: Vec<(usize, &ToolInfo)> = catalog
+        .iter()
+        .filter_map(|t| {
+            let name = name_of(t).to_lowercase().replace('_', " ");
+            let desc = t.definition["function"]["description"]
+                .as_str()
+                .unwrap_or("")
+                .to_lowercase();
+            let score: usize = words
+                .iter()
+                .map(|w| {
+                    2 * usize::from(name.contains(w.as_str()))
+                        + usize::from(desc.contains(w.as_str()))
+                })
+                .sum();
+            (score > 0).then_some((score, t))
+        })
+        .collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| name_of(a.1).cmp(&name_of(b.1))));
+    let found: Vec<ToolInfo> = scored
+        .into_iter()
+        .take(FIND_LIMIT)
+        .map(|(_, t)| t.clone())
+        .collect();
+    let listed: Vec<serde_json::Value> = found
+        .iter()
+        .map(|t| {
+            let d: String = t.definition["function"]["description"]
+                .as_str()
+                .unwrap_or("")
+                .chars()
+                .take(200)
+                .collect();
+            serde_json::json!({"name": name_of(t), "description": d})
+        })
+        .collect();
+    let note = if listed.is_empty() {
+        "No tools matched. Try other words, or an empty query to see all names."
+    } else {
+        "These tools are available from your next step."
+    };
+    (
+        serde_json::json!({"found": listed, "note": note}).to_string(),
+        found,
+    )
+}
 
 /// Check the MCP server list from the browser: names unique and usable in
 /// tool names, a program to start, sane sizes.
@@ -397,6 +481,7 @@ fn list_tools(state: &State) -> Response {
         }
     }
     let mut names = HashMap::new();
+    let mut catalog = Vec::new();
     for cfg in settings.mcp_servers.iter().filter(|m| m.enabled) {
         let existing = state
             .mcp
@@ -428,7 +513,7 @@ fn list_tools(state: &State) -> Response {
                 continue;
             }
             names.insert(full, (cfg.name.clone(), own));
-            tools.push(ToolInfo {
+            catalog.push(ToolInfo {
                 definition,
                 source: cfg.name.clone(),
                 ask: !cfg.auto_approve,
@@ -436,7 +521,23 @@ fn list_tools(state: &State) -> Response {
         }
     }
     *state.mcp_tools.lock().unwrap() = names;
-    Response::Tools { tools, errors }
+    let on_demand = if catalog.len() > MCP_DIRECT_MAX {
+        tools.push(ToolInfo {
+            definition: find_tools_def(),
+            source: "lobster".into(),
+            ask: false,
+        });
+        catalog.len()
+    } else {
+        tools.extend(catalog.iter().cloned());
+        0
+    };
+    *state.mcp_catalog.lock().unwrap() = catalog;
+    Response::Tools {
+        tools,
+        errors,
+        on_demand,
+    }
 }
 
 /// Run one computer or MCP tool. Approval is enforced here too: a tool that
@@ -1260,6 +1361,24 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
                 .lock()
                 .unwrap()
                 .insert(id.clone(), cancel.clone());
+            if name == "find_tools" {
+                state.running.lock().unwrap().remove(&id);
+                let query = serde_json::from_str::<serde_json::Value>(&arguments)
+                    .ok()
+                    .and_then(|v| v.get("query").and_then(|q| q.as_str()).map(String::from))
+                    .unwrap_or_default();
+                let (content, tools) = find_tools(&state.mcp_catalog.lock().unwrap(), &query);
+                send(
+                    out,
+                    &Response::ToolResult {
+                        id,
+                        content,
+                        error: None,
+                        tools,
+                    },
+                );
+                return;
+            }
             let (state, out) = (state.clone(), out.clone());
             thread::spawn(move || {
                 let mut audit = AuditEntry {
@@ -1282,11 +1401,13 @@ fn handle(state: &Arc<State>, out: &Out, request: Request) {
                         id,
                         content,
                         error: None,
+                        tools: Vec::new(),
                     },
                     Err(m) => Response::ToolResult {
                         id,
                         content: String::new(),
                         error: Some(m),
+                        tools: Vec::new(),
                     },
                 };
                 send(&out, &reply);
@@ -1359,6 +1480,7 @@ fn serve() -> io::Result<()> {
         unlocked: AtomicBool::new(load_pin().is_none()),
         mcp: Mutex::new(HashMap::new()),
         mcp_tools: Mutex::new(HashMap::new()),
+        mcp_catalog: Mutex::new(Vec::new()),
         sandbox: std::sync::OnceLock::new(),
     });
     let out: Out = Arc::new(Mutex::new(io::stdout()));
@@ -1453,6 +1575,38 @@ mod tests {
         assert_eq!(today().len(), 10);
         assert_eq!(thousands(1234567), "1,234,567");
         assert_eq!(thousands(12), "12");
+    }
+
+    #[test]
+    fn find_tools_ranks_and_lists() {
+        let t = |name: &str, desc: &str| ToolInfo {
+            definition: serde_json::json!({"type": "function", "function": {"name": name, "description": desc}}),
+            source: "rea".into(),
+            ask: true,
+        };
+        let catalog = vec![
+            t(
+                "mcp__rea__list_strings",
+                "List the strings found in the binary",
+            ),
+            t(
+                "mcp__rea__procedure_pseudo_code",
+                "Decompile a procedure to pseudo code",
+            ),
+            t("mcp__rea__search_strings", "Search strings by text"),
+        ];
+        let (text, found) = find_tools(&catalog, "strings");
+        assert_eq!(found.len(), 2);
+        assert!(text.contains("available from your next step"));
+        let (_, found) = find_tools(&catalog, "decompile");
+        assert_eq!(
+            found[0].definition["function"]["name"],
+            "mcp__rea__procedure_pseudo_code"
+        );
+        let (text, found) = find_tools(&catalog, "");
+        assert!(found.is_empty() && text.contains("\"count\":3"));
+        let (text, found) = find_tools(&catalog, "zzz");
+        assert!(found.is_empty() && text.contains("No tools matched"));
     }
 
     #[test]
